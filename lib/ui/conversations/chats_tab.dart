@@ -203,7 +203,7 @@ class _ChatsTabState extends State<ChatsTab> {
   ConversationFilters _filters = const ConversationFilters();
   final _search = TextEditingController();
   final _scaffold = GlobalKey<ScaffoldState>();
-  static const _wideBreakpoint = 720.0;
+  static const _wideBreakpoint = 840.0;
 
   final _collapsed = <(String, String, String)>{};
   final _showAll = <(String, String, String)>{};
