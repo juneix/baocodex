@@ -129,6 +129,15 @@ extension _BotMessage on MessageView {
                 );
               },
             ),
+          if (user && onEdit != null)
+            ListTile(
+              leading: const LucideIcon('pencil', size: 20),
+              title: Text(state.tr('编辑重发', 'Edit')),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                onEdit!(value);
+              },
+            ),
           if (sticker == null && text.trim().isNotEmpty) ...[
             ListTile(
               leading: const Icon(Icons.forward_outlined, size: 20),
@@ -158,15 +167,6 @@ extension _BotMessage on MessageView {
               },
             ),
           ],
-          if (user && onEdit != null)
-            ListTile(
-              leading: const LucideIcon('pencil', size: 20),
-              title: Text(state.tr('编辑重发', 'Edit')),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                onEdit!(value);
-              },
-            ),
         ],
       ),
     );
