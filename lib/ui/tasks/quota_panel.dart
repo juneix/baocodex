@@ -220,9 +220,13 @@ class QuotaPanel extends StatefulWidget {
     required this.controller,
     required this.provider,
     required this.title,
+    this.alwaysExpanded = false,
   });
   final QuotaController controller;
   final String provider, title;
+
+  /// 直接展开账号进度条，隐藏顶部折叠标题与摘要行。
+  final bool alwaysExpanded;
   @override
   State<QuotaPanel> createState() => _QuotaPanelState();
 }
@@ -341,7 +345,8 @@ class _QuotaPanelState extends State<QuotaPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        if (!widget.alwaysExpanded)
+          Row(
           children: [
             Expanded(
               child: InkWell(
@@ -419,7 +424,7 @@ class _QuotaPanelState extends State<QuotaPanel> {
           ],
         ),
         // Whole, in the sheet's own scroll: no box scrolling inside it.
-        if (_open)
+        if (widget.alwaysExpanded || _open)
           Container(
             margin: const EdgeInsets.only(top: 4),
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
@@ -575,6 +580,24 @@ class _QuotaPanelState extends State<QuotaPanel> {
               ],
             ),
           ),
+        if (widget.alwaysExpanded) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: widget.controller.busy
+                ? null
+                : () => widget.controller.load(
+                    provider: widget.provider,
+                    refresh: true,
+                  ),
+            icon: widget.controller.busy
+                ? const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const LucideIcon('refresh-cw', size: 16),
+            label: Text(tr('刷新额度数据', 'Refresh quota')),
+          ),
+        ],
       ],
     );
   }

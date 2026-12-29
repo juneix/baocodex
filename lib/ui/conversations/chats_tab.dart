@@ -533,92 +533,57 @@ class _ChatsTabState extends State<ChatsTab> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: InkWell(
+                child: Material(
+                  color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(10),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: desktopId == null
+                        ? null
+                        : () {
+                            if (!wide) Navigator.pop(context);
+                            showQuotaSheet(
+                              context,
+                              state,
+                              desktopId: desktopId,
+                              sessionId: current?.session,
+                            );
+                          },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(10),
-                        onTap: () {
-                          if (!wide) Navigator.pop(context);
-                          showSessionUsageSheet(
-                            context,
-                            state,
-                            desktopId: desktopId,
-                            sessionId: current?.session,
-                          );
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            children: [
-                              const LucideIcon('activity', size: 14),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  state.tr('会话统计', 'Stats'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ),
-                            ],
-                          ),
+                        border: Border.all(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                          width: .6,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: desktopId == null
-                            ? null
-                            : () {
-                                if (!wide) Navigator.pop(context);
-                                showQuotaSheet(
-                                  context,
-                                  state,
-                                  desktopId: desktopId,
-                                  sessionId: current?.session,
-                                );
-                              },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
+                      child: Row(
+                        children: [
+                          const LucideIcon('zap', size: 15),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              state.tr('Antigravity 额度', 'Antigravity quota'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
                           ),
-                          decoration: BoxDecoration(
+                          LucideIcon(
+                            'chevron-right',
+                            size: 14,
                             color: Theme.of(context)
                                 .colorScheme
-                                .surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(10),
+                                .onSurfaceVariant,
                           ),
-                          child: Row(
-                            children: [
-                              const LucideIcon('zap', size: 14),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  state.tr('Antigravity', 'Quota'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
               Padding(

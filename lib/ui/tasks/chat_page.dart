@@ -60,6 +60,7 @@ import '../conversations/conversation_filters.dart' show sshHostOf;
 import '../conversations/delete_conversation.dart';
 import '../conversations/open_conversation.dart';
 import 'task_page.dart';
+import 'todo_progress_bar.dart';
 import 'subagent_page.dart';
 import '../user_message.dart';
 import '../widgets/formats.dart';

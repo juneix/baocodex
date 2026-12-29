@@ -1116,6 +1116,15 @@ extension _Composer on _ChatPageState {
                 children: [
                   ..._composerNotices(),
                   if (_hasSession && !bot)
+                    Builder(
+                      builder: (_) {
+                        final todos = latestTodos(buffer.items);
+                        return todos.isEmpty
+                            ? const SizedBox.shrink()
+                            : TodoProgressBar(state: widget.state, todos: todos);
+                      },
+                    ),
+                  if (_hasSession && !bot)
                     ChatActivityCard(
                       key: ValueKey((widget.desktopId, _sessionId)),
                       state: widget.state,

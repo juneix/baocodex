@@ -80,14 +80,68 @@ class MessageView extends StatelessWidget {
   final bool showItem;
   final BotRef? bot;
 
-  Widget _footer() => TurnFooter(
-    answer: footer?.answer,
-    worked: footer?.worked,
-    usage: footer?.usage,
-    live: footer?.live,
-    since: footer?.since,
-    zh: state.tr('中', 'en') == '中',
-  );
+  Widget _footer() {
+    final answer = footer?.answer;
+    final hasActions = answer != null && answer.trim().isNotEmpty;
+    return Builder(
+      builder: (context) {
+        final sessionTitle = state.sessions
+            .where(
+              (ref) =>
+                  ref.desktopId == desktopId && ref.session.id == sessionId,
+            )
+            .firstOrNull
+            ?.session
+            .title;
+        return TurnFooter(
+          answer: answer,
+          worked: footer?.worked,
+          usage: footer?.usage,
+          live: footer?.live,
+          since: footer?.since,
+          zh: state.tr('中', 'en') == '中',
+          action: !hasActions
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FooterIconButton(
+                      width: 28,
+                      tooltip: state.tr('复制为图片', 'Save as image'),
+                      onPressed: () => saveReplyAsImage(
+                        context,
+                        state,
+                        text: answer,
+                        title: sessionTitle,
+                      ),
+                      child: LucideIcon(
+                        'image',
+                        size: FooterIconButton.iconSize,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    FooterIconButton(
+                      width: 28,
+                      tooltip: state.tr('转发', 'Forward'),
+                      onPressed: () => showForwardSheet(
+                        context,
+                        state,
+                        desktopId: desktopId,
+                        sourceTitle: sessionTitle ?? '',
+                        snippets: [answer],
+                      ),
+                      child: Icon(
+                        Icons.forward_outlined,
+                        size: FooterIconButton.iconSize,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+        );
+      },
+    );
+  }
 
   Future<void> _copy(
     BuildContext context,
