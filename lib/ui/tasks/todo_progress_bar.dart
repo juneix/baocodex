@@ -73,7 +73,7 @@ class TodoProgressBar extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox.square(
-                  dimension: 18,
+                  dimension: 22,
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
@@ -88,7 +88,8 @@ class TodoProgressBar extends StatelessWidget {
                       Text(
                         '$total',
                         style: TextStyle(
-                          fontSize: 9,
+                          fontSize: MobileType.caption,
+                          height: 1,
                           fontWeight: FontWeight.w600,
                           color: colors.onSurface,
                         ),
