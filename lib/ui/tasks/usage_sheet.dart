@@ -275,10 +275,29 @@ Future<void> showQuotaSheet(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         child: ListenableBuilder(
           listenable: controller,
-          builder: (ctx, _) => QuotaPanel(
-            state: state,
-            controller: controller,
-          ),
+          builder: (ctx, _) {
+            final ids = controller.providerIds;
+            if (ids.isEmpty) {
+              return QuotaPanel(
+                controller: controller,
+                provider: 'Antigravity',
+                title: 'Antigravity',
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < ids.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 12),
+                  QuotaPanel(
+                    controller: controller,
+                    provider: ids[i],
+                    title: ids[i],
+                  ),
+                ],
+              ],
+            );
+          },
         ),
       ),
     );

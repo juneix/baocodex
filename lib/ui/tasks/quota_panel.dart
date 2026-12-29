@@ -32,6 +32,11 @@ class QuotaController extends ChangeNotifier {
   Timer? _minute, _reset;
   bool failed = false;
   bool get unsupported => _unsupported;
+  List<String> get providerIds => [
+    for (final p in _providers)
+      if (p['id'] is String && (p['id'] as String).isNotEmpty)
+        p['id'] as String,
+  ];
   bool isOpen(String provider) =>
       (_expanded[state] ??= {})['$desktopId/$provider'] ?? false;
   void toggle(String provider) {
