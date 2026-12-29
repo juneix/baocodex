@@ -502,7 +502,7 @@ class PlatformBridge(
             @Suppress("DEPRECATION")
             Notification.Builder(activity)
         }
-        builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+        builder.setSmallIcon(R.drawable.ic_stat_live)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))

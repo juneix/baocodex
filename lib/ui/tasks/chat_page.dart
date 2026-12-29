@@ -32,6 +32,7 @@ import '../../state/local_message_queue.dart';
 import '../files/files_tab.dart';
 import '../bots/bots_tab.dart';
 import '../widgets/image_gallery.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/lucide_icon.dart';
 import '../widgets/dropdown_panel.dart';
 import '../widgets/fold_row.dart';
@@ -83,11 +84,14 @@ class ChatPage extends StatefulWidget {
     this.onNewConversation,
     this.onCloseConversation,
     this.onSessionCreated,
+    this.onToggleFiles,
+    this.filesPanelOpen = false,
   });
-  final bool projectUnavailable, active;
+  final bool projectUnavailable, active, filesPanelOpen;
   final VoidCallback? onOpenNavigation,
       onNewConversation,
-      onCloseConversation;
+      onCloseConversation,
+      onToggleFiles;
   final ValueChanged<String>? onSessionCreated;
 
   /// A new conversation, not begun yet, may go to another project: this
@@ -1436,15 +1440,17 @@ class _ChatPageState extends State<ChatPage> {
         ? Padding(
             padding: const EdgeInsets.only(left: 16),
             child: Center(
-              child: IconButton(
-                tooltip: tr('项目与对话', 'Projects and conversations'),
-                style: _circleButton(context),
-                icon: const LucideIcon('menu', size: 20),
-                onPressed: () {
-                  _composerFocus.unfocus();
-                  _closeAdd();
-                  widget.onOpenNavigation!();
-                },
+              child: LiquidGlassSurface(
+                child: IconButton(
+                  tooltip: tr('项目与对话', 'Projects and conversations'),
+                  style: _circleButton(context),
+                  icon: const LucideIcon('menu', size: 20),
+                  onPressed: () {
+                    _composerFocus.unfocus();
+                    _closeAdd();
+                    widget.onOpenNavigation!();
+                  },
+                ),
               ),
             ),
           )
@@ -1497,11 +1503,13 @@ class _ChatPageState extends State<ChatPage> {
             return Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Center(
-                child: _TtsSpectrumButton(
-                  loading: playState.phase == TtsPlaybackPhase.loading,
-                  style: _circleButton(context),
-                  tooltip: tr('正在朗读', 'Reading aloud'),
-                  onPressed: _openTtsControlSheet,
+                child: LiquidGlassSurface(
+                  child: _TtsSpectrumButton(
+                    loading: playState.phase == TtsPlaybackPhase.loading,
+                    style: _circleButton(context),
+                    tooltip: tr('正在朗读', 'Reading aloud'),
+                    onPressed: _openTtsControlSheet,
+                  ),
                 ),
               ),
             );
@@ -1510,13 +1518,15 @@ class _ChatPageState extends State<ChatPage> {
         Padding(
           padding: const EdgeInsets.only(right: 16),
           child: Center(
-            child: IconButton(
-              tooltip: tr('资料', 'Profile'),
-              style: _circleButton(context),
-              icon: const LucideIcon('ellipsis', size: 20),
-              onPressed: () => openPage<void>(
-                context,
-                BotProfilePage(state: widget.state, ref: bot!, fromChat: true),
+            child: LiquidGlassSurface(
+              child: IconButton(
+                tooltip: tr('资料', 'Profile'),
+                style: _circleButton(context),
+                icon: const LucideIcon('ellipsis', size: 20),
+                onPressed: () => openPage<void>(
+                  context,
+                  BotProfilePage(state: widget.state, ref: bot!, fromChat: true),
+                ),
               ),
             ),
           ),
@@ -1528,6 +1538,20 @@ class _ChatPageState extends State<ChatPage> {
             child: _capsule(
               context,
               children: [
+                if (widget.onToggleFiles != null)
+                  IconButton(
+                    key: const ValueKey('chat-toggle-files-panel'),
+                    tooltip: tr('文件面板', 'Files panel'),
+                    style: _capsuleButton(context),
+                    icon: LucideIcon(
+                      'folder',
+                      size: 20,
+                      color: widget.filesPanelOpen
+                          ? Theme.of(context).colorScheme.primary
+                          : null,
+                    ),
+                    onPressed: widget.onToggleFiles,
+                  ),
                 if (widget.onNewConversation != null)
                   IconButton(
                     tooltip: tr('新对话', 'New conversation'),
@@ -1647,7 +1671,7 @@ class _ChatPageState extends State<ChatPage> {
       IconButton.styleFrom(
         fixedSize: const Size.square(MobileSizes.iconButton),
         padding: EdgeInsets.zero,
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainerLowest,
+        backgroundColor: Colors.transparent,
         foregroundColor: Theme.of(context).colorScheme.onSurface,
         shape: const CircleBorder(),
       );
@@ -1662,21 +1686,16 @@ class _ChatPageState extends State<ChatPage> {
         shape: const CircleBorder(),
       );
 
-  /// 白底胶囊：视觉高度与左侧圆形按钮一致（36），
+  /// 液态玻璃胶囊：视觉高度与左侧圆形按钮一致（36），
   /// 里面的按钮各有 44 的命中区，超出部分透明、不改变外观。
   Widget _capsule(BuildContext context, {required List<Widget> children}) =>
       Stack(
         alignment: Alignment.center,
         children: [
-          Positioned.fill(
+          const Positioned.fill(
             top: 4,
             bottom: 4,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
+            child: LiquidGlassSurface(child: SizedBox.expand()),
           ),
           Row(mainAxisSize: MainAxisSize.min, children: children),
         ],

@@ -108,13 +108,10 @@ void main() {
     expect(spec?.detail, isNull);
   });
 
-  test('完成未读只在后台显示，回前台就收掉', () {
+  test('历史完成未读不再进入实时活动，避免双弹窗和切后台误报', () {
     final done = [_s('完', LinkSessionStatus.idle, unread: true)];
     expect(reduce(done, foreground: true), isNull);
-    final spec = reduce(done);
-    expect(spec?.kind, 'done');
-    expect(spec?.chip, '已完成');
-    expect(spec?.keepAlive, isFalse);
+    expect(reduce(done, foreground: false), isNull);
   });
 
   test('全都已读、没有在跑也不等你时什么也不显示', () {

@@ -23,6 +23,7 @@ import '../devices/device_menu.dart';
 import '../devices/devices_page.dart';
 import '../files/files_tab.dart';
 import '../settings/settings_page.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/lucide_icon.dart';
 import '../widgets/mobile_widgets.dart';
 import '../widgets/model_icon.dart';
@@ -202,6 +203,8 @@ class _ChatsTabState extends State<ChatsTab> {
   ConversationFilters _filters = const ConversationFilters();
   final _search = TextEditingController();
   final _scaffold = GlobalKey<ScaffoldState>();
+  static const _wideBreakpoint = 720.0;
+
   final _collapsed = <(String, String, String)>{};
   final _showAll = <(String, String, String)>{};
   Timer? _timeTimer;
@@ -210,6 +213,8 @@ class _ChatsTabState extends State<ChatsTab> {
       _conversation;
   Object _pageKey = Object();
   bool _new = true;
+  bool _sidebarExpanded = true;
+  bool _filesPanelOpen = false;
 
   @override
   void initState() {
@@ -265,7 +270,13 @@ class _ChatsTabState extends State<ChatsTab> {
     _search.clear();
   });
 
-  void _openNavigation() => _scaffold.currentState?.openDrawer();
+  void _openNavigation() {
+    if (MediaQuery.sizeOf(context).width >= _wideBreakpoint) {
+      setState(() => _sidebarExpanded = !_sidebarExpanded);
+      return;
+    }
+    _scaffold.currentState?.openDrawer();
+  }
 
   void _drawerChanged(bool open) {
     _timeTimer?.cancel();
@@ -450,73 +461,66 @@ class _ChatsTabState extends State<ChatsTab> {
       for (final ref in bots) ('bot', ref.desktopId, ref.bot.id),
     ];
     final expanded = keys.isNotEmpty && keys.every((key) => !_collapsed.contains(key));
-    return Scaffold(
-      key: _scaffold,
-      resizeToAvoidBottomInset: false,
-      drawerEdgeDragWidth: 24,
-      onDrawerChanged: _drawerChanged,
-      drawer: Drawer(
-        key: const ValueKey('conversation-drawer'),
-        width: MediaQuery.sizeOf(context).width * .8,
-        // 侧栏和对话页同一层灰，白底胶囊才立得住。
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        child: SafeArea(
-          minimum: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                child: Row(
-                  children: [
-                    // 标题左边的小 logo。
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: SvgPicture.asset(
-                        'assets/icons/baocodex.svg',
-                        key: const ValueKey('drawer-logo'),
-                        width: 24,
-                        height: 24,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'BaoCodeX',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    // 白底胶囊里的新对话，和顶栏一致。
-                    Material(
-                      color: Theme.of(context).colorScheme.surfaceContainerLowest,
-                      borderRadius: BorderRadius.circular(999),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        key: const ValueKey('drawer-new-conversation'),
-                        onTap: () => _showNew(),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const LucideIcon('message-circle-plus', size: 18),
-                              const SizedBox(width: 6),
-                              Text(state.tr('新对话', 'New chat')),
-                            ],
-                          ),
+    final wide = MediaQuery.sizeOf(context).width >= _wideBreakpoint;
+    final navigationPane = SafeArea(
+      minimum: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: Row(
+              children: [
+                // 标题左边的小 logo。
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SvgPicture.asset(
+                    'assets/icons/baocodex.svg',
+                    key: const ValueKey('drawer-logo'),
+                    width: 24,
+                    height: 24,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'BaoCodeX',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                // 液态玻璃胶囊里的新对话，和顶栏一致。
+                LiquidGlassSurface(
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      key: const ValueKey('drawer-new-conversation'),
+                      onTap: () => _showNew(),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const LucideIcon('message-circle-plus', size: 18),
+                            const SizedBox(width: 6),
+                            Text(state.tr('新对话', 'New chat')),
+                          ],
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
+            ),
+          ),
               SearchCapsule(
                 state: state,
                 controller: _search,
@@ -633,29 +637,32 @@ class _ChatsTabState extends State<ChatsTab> {
                         onChanged: _clearFilters,
                       ),
                     ),
-                    IconButton(
-                      key: const ValueKey('drawer-bots'),
-                      tooltip: state.tr('Bot 管理', 'Manage bots'),
-                      style: _softButton(context),
-                      icon: const LucideIcon('bot', size: 20),
-                      onPressed: () => _openDestination(BotsTab(state: state)),
+                    LiquidGlassSurface(
+                      child: IconButton(
+                        key: const ValueKey('drawer-bots'),
+                        tooltip: state.tr('Bot 管理', 'Manage bots'),
+                        style: _softButton(context),
+                        icon: const LucideIcon('bot', size: 20),
+                        onPressed: () => _openDestination(BotsTab(state: state)),
+                      ),
                     ),
                     const SizedBox(width: MobileSpace.sm),
-                    IconButton(
-                      key: const ValueKey('drawer-settings'),
-                      tooltip: state.tr('设置', 'Settings'),
-                      style: _softButton(context),
-                      icon: const LucideIcon('settings', size: 20),
-                      onPressed: () => _openDestination(SettingsPage(state: state)),
+                    LiquidGlassSurface(
+                      child: IconButton(
+                        key: const ValueKey('drawer-settings'),
+                        tooltip: state.tr('设置', 'Settings'),
+                        style: _softButton(context),
+                        icon: const LucideIcon('settings', size: 20),
+                        onPressed: () => _openDestination(SettingsPage(state: state)),
+                      ),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-        ),
-      ),
-      body: targetDesktop != null && targetProject != null
+        );
+    final mainPane = targetDesktop != null && targetProject != null
           ? ChatPage(
               key: ValueKey(key),
               state: state,
@@ -671,6 +678,10 @@ class _ChatsTabState extends State<ChatsTab> {
               onOpenNavigation: _openNavigation,
               onNewConversation: () => _showNew(),
               onCloseConversation: current == null ? null : _back,
+              onToggleFiles: wide && project != null
+                  ? () => setState(() => _filesPanelOpen = !_filesPanelOpen)
+                  : null,
+              filesPanelOpen: _filesPanelOpen,
               onSessionCreated: (session) =>
                   _created(key, targetDesktop, targetProject, session),
               onSwitchProject: _new && project != null
@@ -734,7 +745,92 @@ class _ChatsTabState extends State<ChatsTab> {
                         context, PairDevicePage(state: state)),
                     )
                   : _emptyNote(state, desktopId, filtered: false),
+            );
+    if (!wide) {
+      return Scaffold(
+        key: _scaffold,
+        resizeToAvoidBottomInset: false,
+        drawerEdgeDragWidth: 24,
+        onDrawerChanged: _drawerChanged,
+        drawer: Drawer(
+          key: const ValueKey('conversation-drawer'),
+          width: MediaQuery.sizeOf(context).width * .8,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          child: navigationPane,
+        ),
+        body: mainPane,
+      );
+    }
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final sidebarWidth = (screenWidth * 0.30).clamp(240.0, 360.0);
+    final filesWidth = (screenWidth * 0.32).clamp(280.0, 420.0);
+    final dividerColor = Theme.of(context).colorScheme.outlineVariant;
+    return Scaffold(
+      key: _scaffold,
+      resizeToAvoidBottomInset: false,
+      body: Row(
+        children: [
+          if (_sidebarExpanded)
+            SizedBox(
+              width: sidebarWidth,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  border: Border(
+                    right: BorderSide(color: dividerColor, width: .5),
+                  ),
+                ),
+                child: navigationPane,
+              ),
             ),
+          Expanded(child: mainPane),
+          if (_filesPanelOpen && project != null)
+            SizedBox(
+              width: filesWidth,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  border: Border(
+                    left: BorderSide(color: dividerColor, width: .5),
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    SafeArea(
+                      bottom: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                state.tr('文件浏览', 'Files'),
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: state.tr('收起文件面板', 'Close files panel'),
+                              icon: const LucideIcon('x', size: 18),
+                              onPressed: () =>
+                                  setState(() => _filesPanelOpen = false),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: FilesPage(
+                        key: ValueKey('side-files-${project.desktopId}-${project.project.id}'),
+                        state: state,
+                        project: project,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -756,13 +852,12 @@ class _ChatsTabState extends State<ChatsTab> {
     foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
   );
 
-  /// 侧栏里次要按钮的白色圆形浮层：灰底页面上才立得住。
+  /// 侧栏里次要按钮的透明命中层，外层配合 [LiquidGlassSurface] 呈现液态玻璃。
   static ButtonStyle _softButton(BuildContext context) =>
       IconButton.styleFrom(
         fixedSize: const Size.square(MobileSizes.iconButton),
         padding: EdgeInsets.zero,
-        // 视觉 36，命中区由主题撑到 48（左右各多 6）。
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainerLowest,
+        backgroundColor: Colors.transparent,
         foregroundColor: Theme.of(context).colorScheme.onSurface,
       );
 

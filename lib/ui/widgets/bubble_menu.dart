@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
 import 'dropdown_panel.dart';
+import 'liquid_glass.dart';
 import 'lucide_icon.dart';
 
 class BubbleMenuAction {
@@ -70,15 +71,20 @@ Future<void> showBubbleMenu(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (!above) arrow,
-            Material(
-              color: _color,
+            LiquidGlassSurface(
               borderRadius: BorderRadius.circular(_radius),
-              clipBehavior: Clip.antiAlias,
-              child: Padding(
-                padding: const EdgeInsets.all(_inset),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [for (final action in actions) _Item(action)],
+              blurSigma: 18,
+              darkTint: true,
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(_radius),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(_inset),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [for (final action in actions) _Item(action)],
+                  ),
                 ),
               ),
             ),

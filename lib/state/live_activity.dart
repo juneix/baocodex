@@ -136,25 +136,8 @@ class LiveActivity {
         keepAlive: keepAlive,
       );
     }
-    if (!foreground) {
-      final done = list
-          .where((s) => s.status == LinkSessionStatus.idle && s.unread)
-          .toList();
-      if (showDone && done.isNotEmpty) {
-        return (
-          kind: 'done',
-          chip: tr('已完成', 'Done'),
-          text: done.length == 1
-              ? done.first.title
-              : tr('${done.length} 个已完成', '${done.length} finished'),
-          detail: null,
-          stopLabel: null,
-          stopDesktop: null,
-          stopSession: null,
-          keepAlive: false,
-        );
-      }
-    }
+    // 已完成提醒统一走带会话标题的普通通知，实时活动只管「待处理」与「运行中」，
+    // 避免双弹窗以及切后台/调起图库选图时把历史未读误报成「N 个已完成」。
     return null;
   }
 

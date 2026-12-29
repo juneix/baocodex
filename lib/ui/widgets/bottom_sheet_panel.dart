@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import 'liquid_glass.dart';
 import 'lucide_icon.dart';
 
 /// 从下呼出的弹层高度只有三档，避免每个弹层各高各的。
@@ -47,12 +48,16 @@ Future<T?> showBottomSheetSurface<T>(
                       ) *
                       size.fraction),
             ),
-            child: Material(
-              color: Theme.of(context).colorScheme.surfaceContainerLowest,
-              surfaceTintColor: Colors.transparent,
+            child: LiquidGlassSurface(
               borderRadius: BorderRadius.circular(24),
-              clipBehavior: Clip.antiAlias,
-              child: builder(context),
+              blurSigma: 22,
+              child: Material(
+                color: Colors.transparent,
+                surfaceTintColor: Colors.transparent,
+                borderRadius: BorderRadius.circular(24),
+                clipBehavior: Clip.antiAlias,
+                child: builder(context),
+              ),
             ),
           ),
         ),

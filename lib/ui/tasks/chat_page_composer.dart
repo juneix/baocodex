@@ -31,8 +31,6 @@ extension _Composer on _ChatPageState {
             tooltip: tr('清空输入', 'Clear input'),
             onPressed: _clearInput,
             color: Theme.of(context).colorScheme.error,
-            // 和工具栏同一档：视觉 36、图标 18。之前是主题默认的 48 命中区
-            // 配 22 的图标，比旁边的加号、发送大一圈。
             style: IconButton.styleFrom(
               fixedSize: const Size.square(MobileSizes.iconButton),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -40,6 +38,89 @@ extension _Composer on _ChatPageState {
             icon: const LucideIcon('eraser', size: 18),
           ),
   );
+
+  bool _isLongInput(String text) =>
+      text.length >= 60 || '\n'.allMatches(text).length >= 2;
+
+  Widget _expandButton() => ValueListenableBuilder<TextEditingValue>(
+    valueListenable: _composer,
+    builder: (context, value, _) => !_isLongInput(value.text)
+        ? const SizedBox.shrink()
+        : IconButton(
+            key: const ValueKey('composer-expand'),
+            tooltip: tr('放大编辑', 'Expand editor'),
+            onPressed: _openExpandedComposer,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            style: IconButton.styleFrom(
+              fixedSize: const Size.square(MobileSizes.iconButton),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: const LucideIcon('maximize-2', size: 16),
+          ),
+  );
+
+  Future<void> _openExpandedComposer() async {
+    await showBottomSheetSurface<void>(
+      context,
+      size: SheetSize.large,
+      requestFocus: true,
+      builder: (sheetContext) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              MobileSpace.lg,
+              MobileSpace.sm,
+              MobileSpace.sm,
+              MobileSpace.xs,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tr('编辑消息', 'Edit message'),
+                    style: Theme.of(sheetContext).textTheme.titleMedium,
+                  ),
+                ),
+                _clearButton(),
+                IconButton(
+                  tooltip: tr('收起', 'Collapse'),
+                  icon: const LucideIcon('minimize-2', size: 18),
+                  onPressed: () => Navigator.pop(sheetContext),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: .5),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: TextField(
+                controller: _composer,
+                autofocus: true,
+                expands: true,
+                maxLines: null,
+                minLines: null,
+                textAlignVertical: TextAlignVertical.top,
+                textCapitalization: TextCapitalization.sentences,
+                style: Theme.of(sheetContext).textTheme.bodyMedium,
+                decoration: InputDecoration(
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  hintText: widget.botId != null
+                      ? tr('发消息…', 'Message…')
+                      : tr('发消息，@files， /command', 'Message, @files, /command'),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (mounted) _draftChanged();
+  }
 
   /// Puts the draft on the phone's queue and clears the input; nothing is
   /// sent until the turn ends.
@@ -880,36 +961,55 @@ extension _Composer on _ChatPageState {
                   children: [
                     if (_editIndex != null) _editHeader(buffer),
                     if (_images.isNotEmpty) _draftImages(),
-                    _pasteScope(
-                      TextField(
-                        controller: _composer,
-                        focusNode: _composerFocus,
-                        contextMenuBuilder: _pasteMenu,
-                        groupId: _addRegion,
-                        onTap: _addToKeyboard,
-                        style: Theme.of(context).textTheme.bodyMedium,
-                        minLines: 1,
-                        maxLines: 6,
-                        textCapitalization: TextCapitalization.sentences,
-                        decoration: InputDecoration(
-                          filled: false,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          disabledBorder: InputBorder.none,
-                          suffixIcon: _clearButton(),
-                          suffixIconConstraints: const BoxConstraints(),
-                          contentPadding: EdgeInsets.fromLTRB(
-                            16,
-                            _editIndex != null ? 2 : 14,
-                            16,
-                            2,
-                          ),
-                          hintText: bot
-                              ? tr('发消息…', 'Message…')
-                              : tr('发消息，@files， /command', 'Message, @files, /command'),
-                        ),
-                      ),
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _composer,
+                      builder: (context, value, _) {
+                        final hasAction =
+                            value.text.trim().isNotEmpty || _images.isNotEmpty;
+                        return Stack(
+                          children: [
+                            _pasteScope(
+                              TextField(
+                                controller: _composer,
+                                focusNode: _composerFocus,
+                                contextMenuBuilder: _pasteMenu,
+                                groupId: _addRegion,
+                                onTap: _addToKeyboard,
+                                style: Theme.of(context).textTheme.bodyMedium,
+                                minLines: 1,
+                                maxLines: 6,
+                                textCapitalization: TextCapitalization.sentences,
+                                decoration: InputDecoration(
+                                  filled: false,
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  disabledBorder: InputBorder.none,
+                                  contentPadding: EdgeInsets.fromLTRB(
+                                    16,
+                                    _editIndex != null ? 2 : 14,
+                                    hasAction ? 48 : 16,
+                                    2,
+                                  ),
+                                  hintText: bot
+                                      ? tr('发消息…', 'Message…')
+                                      : tr('发消息，@files， /command', 'Message, @files, /command'),
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              top: _editIndex != null ? 0 : 6,
+                              right: 6,
+                              child: _expandButton(),
+                            ),
+                            Positioned(
+                              bottom: 0,
+                              right: 6,
+                              child: _clearButton(),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                     _composerToolbar(buffer, ready, live),
                   ],

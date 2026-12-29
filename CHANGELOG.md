@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.7
+
+Syncs desktop link improvements, adds tablet split-view and subtle liquid glass styling, polishes the composer, and fixes notifications.
+
+- Syncs desktop link stability fixes and new protocol extensions (queue controls, `stoppable` tasks, prompt polishing).
+- Adds collapsible two/three-pane tablet layout with a side-by-side file panel.
+- Applies subtle liquid glass styling to toolbar buttons, popups, and bottom sheets.
+- Adds expandable long-text editor and moves the clear button above send.
+- Fixes notification icon cutout and stops duplicate/false "Done" alerts.
+
 ## 1.1.6
 
 Improves cloud TTS playback fluency, filters non-bubble HTML from read-aloud, syncs Bot chat-only mode, and completes Bot reply suggestions.

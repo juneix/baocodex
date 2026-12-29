@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import 'liquid_glass.dart';
 import 'lucide_icon.dart';
 
 enum DropdownAlign { start, center, end }
@@ -97,18 +98,22 @@ Rect Function(RenderBox) followContext(BuildContext anchor) {
 Widget _surface(BuildContext context, Widget child) {
   final theme = Theme.of(context);
   final menu = theme.popupMenuTheme;
-  return Material(
-    key: const ValueKey('dropdown-panel'),
-    color: menu.color ?? theme.colorScheme.surface,
-    surfaceTintColor: Colors.transparent,
-    elevation: menu.elevation ?? 6,
-    shape:
-        menu.shape ??
-        RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MobileSizes.radius),
-        ),
-    clipBehavior: Clip.antiAlias,
-    child: child,
+  return LiquidGlassSurface(
+    borderRadius: BorderRadius.circular(MobileSizes.radius),
+    blurSigma: 20,
+    child: Material(
+      key: const ValueKey('dropdown-panel'),
+      color: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape:
+          menu.shape ??
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(MobileSizes.radius),
+          ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    ),
   );
 }
 
