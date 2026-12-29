@@ -235,7 +235,11 @@ class _BotAgentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final session = state.sessions
-        .where((ref) => ref.desktopId == desktopId && ref.session.id == id)
+        .where(
+          (ref) =>
+              ref.desktopId == desktopId &&
+              (ref.session.id == id || ref.session.alias == id),
+        )
         .firstOrNull
         ?.session;
     final title = _agentTitle(state, session, id);
@@ -259,7 +263,7 @@ class _BotAgentCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: const ValueKey('bot-agent-card'),
-        onTap: onOpen == null ? null : () => onOpen!(id),
+        onTap: onOpen == null ? null : () => onOpen!(session?.id ?? id),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(

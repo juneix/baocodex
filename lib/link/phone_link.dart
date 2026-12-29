@@ -71,8 +71,10 @@ class KeptDesktop {
   /// 拨号与共享端点实际使用的中继；只有完全没有策略信息时才回退内置列表。
   List<String> get dialRelays => direct
       ? const []
-      : relays.isNotEmpty || relaysPublished
-      ? relays
+      : relays.isNotEmpty
+      ? filterActiveRelays(relays)
+      : relaysPublished
+      ? const []
       : defaultLinkRelays;
 
   LinkAddress get address =>

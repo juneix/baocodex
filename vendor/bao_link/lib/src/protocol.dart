@@ -81,6 +81,34 @@ abstract final class LinkMethods {
   /// `{"session"}`: stops the turn under way.
   static const stop = 'stop';
 
+  /// `{"session", "id"}`: takes back the queued message `id` before its turn
+  /// starts. Answered with `{"cancelled": bool}`. `unknown` from a desktop
+  /// before queue sync.
+  static const cancelQueued = 'cancelQueued';
+
+  /// `{"session", "id"}`: takes up the queued message `id` at once, stopping
+  /// the turn running for it. `unknown` from a desktop before queue sync.
+  static const sendQueuedNow = 'sendQueuedNow';
+
+  /// `{"session", "id", "index"}`: puts the queued message `id` at `index`
+  /// among those queued (0 is next). `unknown` from a desktop before queue
+  /// sync.
+  static const moveQueued = 'moveQueued';
+
+  /// `{"session", "id", "held": bool}`: marks the queued message `id` as held
+  /// (待定, will not auto-send when the turn ends) or restores it to auto-send.
+  /// Answered with `{"changed": bool, "id"?: String}`. `unknown` from a desktop
+  /// before held-queue support.
+  static const setQueuedHeld = 'setQueuedHeld';
+
+  /// `{"text", "session"?, "project"?, "id"?}` -> `{"text"}`: polishes [text]
+  /// into a clearer, more specific prompt using the desktop's auxiliary model.
+  /// `id` lets [cancelPolishPrompt] stop an in-flight request.
+  static const polishPrompt = 'polishPrompt';
+
+  /// `{"id"}`: cancels an in-flight [polishPrompt] request for `id`.
+  static const cancelPolishPrompt = 'cancelPolishPrompt';
+
   /// `{"session", "request", "answer"}`: answers what the agent asked (see
   /// [LinkSessionUpdate.interaction]).
   static const answer = 'answer';
@@ -255,6 +283,7 @@ abstract final class LinkMethods {
     extensions,
     setMe,
     saveBot,
+    polishPrompt,
   };
 }
 
@@ -304,6 +333,7 @@ class LinkTask {
     this.command,
     this.summary,
     this.output = false,
+    this.stoppable = true,
   });
 
   factory LinkTask.fromJson(Map<String, Object?> json) => LinkTask(
@@ -318,6 +348,7 @@ class LinkTask {
     command: json['command'] as String?,
     summary: json['summary'] as String?,
     output: json['output'] == true,
+    stoppable: json['stoppable'] != false,
   );
 
   final String id;
@@ -342,6 +373,9 @@ class LinkTask {
   /// It has output to ask for ([LinkMethods.output]).
   final bool output;
 
+  /// Whether the user can stop this task directly via [LinkMethods.stopTask].
+  final bool stoppable;
+
   Map<String, Object?> toJson() => {
     'id': id,
     'kind': kind,
@@ -352,6 +386,7 @@ class LinkTask {
     'command': ?command,
     'summary': ?summary,
     if (output) 'output': true,
+    if (!stoppable) 'stoppable': false,
   };
 }
 
@@ -407,6 +442,9 @@ abstract final class LinkEvents {
 
   /// A [LinkSessionUpdate] of a session followed.
   static const session = 'session';
+
+  /// `{"session", "seq"}`: 手机端确认已收到该 `seq` 的会话更新，供电脑端限流合并。
+  static const ack = 'ack';
 
   /// The desktop unpaired the phone; the connection ends.
   static const unpaired = 'unpaired';
@@ -802,6 +840,7 @@ class LinkSessionUpdate {
     this.goal,
     this.context,
     this.quota,
+    this.queued,
   });
 
   factory LinkSessionUpdate.fromJson(Map<String, Object?> json) =>
@@ -838,6 +877,10 @@ class LinkSessionUpdate {
         },
         quota: switch (json['quota']) {
           final Map<String, Object?> map => map,
+          _ => null,
+        },
+        queued: switch (json['queued']) {
+          final List<Object?> list => [for (final entry in list) _map(entry)],
           _ => null,
         },
       );
@@ -891,6 +934,9 @@ class LinkSessionUpdate {
   /// checked.
   final Map<String, Object?>? quota;
 
+  /// 桌面端排队中的提示词列表：每项 `{"id", "item", "held"?: true}`。
+  final List<Map<String, Object?>>? queued;
+
   Map<String, Object?> toJson() => {
     'session': session,
     'start': start,
@@ -905,6 +951,7 @@ class LinkSessionUpdate {
     'goal': ?goal,
     'context': ?context,
     'quota': ?quota,
+    'queued': ?queued,
   };
 }
 

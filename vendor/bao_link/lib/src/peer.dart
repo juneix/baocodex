@@ -41,10 +41,17 @@ typedef LinkRequestHandler = FutureOr<Object?> Function(
 /// "pieces": true}` ([LinkPeer.fetch]); one message a piece, of at most
 /// [LinkLimits.piece], till the stream is finished.
 class LinkPieces {
-  const LinkPieces(this.size, this.bytes);
+  const LinkPieces(this.size, this.bytes, {this.offset = 0, this.totalSize});
 
-  /// All the bytes there are, as said beforehand.
+  /// All the bytes in this stream, as said beforehand.
   final int size;
+
+  /// Starting byte offset within the full file when resuming (`0` for a full
+  /// transfer).
+  final int offset;
+
+  /// Full file size in bytes when reported by the sender.
+  final int? totalSize;
 
   /// The bytes, in pieces as they come; an error if fewer than [size]
   /// came. Listened to once; cancelled, the stream is given up.
@@ -262,7 +269,20 @@ class LinkPeer {
       }
       final result = _result(messages.current);
       if (result case {'pieces': true, 'size': final int size}) {
-        return LinkPieces(size, _pieces(stream, messages, size, idle));
+        final offset = switch (result['offset']) {
+          final int value when value > 0 => value,
+          _ => 0,
+        };
+        final totalSize = switch (result['totalSize']) {
+          final int value when value >= 0 => value,
+          _ => null,
+        };
+        return LinkPieces(
+          size,
+          _pieces(stream, messages, size, idle),
+          offset: offset,
+          totalSize: totalSize,
+        );
       }
       unawaited(messages.cancel());
       return result;
@@ -520,6 +540,9 @@ class LinkPeer {
     if (name == LinkEvents.session &&
         data is Map<String, Object?> &&
         mirror != null) {
+      if (data case {'session': final String session, 'seq': final int seq}) {
+        emit(LinkEvents.ack, {'session': session, 'seq': seq});
+      }
       if (mirror.stale(data)) return;
       final whole = mirror.apply(data);
       _events.add(
@@ -576,7 +599,12 @@ class LinkPeer {
       if (answer['r'] case final LinkPieces pieces) {
         await _write(stream, {
           'id': 0,
-          'r': {'size': pieces.size, 'pieces': true},
+          'r': {
+            'size': pieces.size,
+            'pieces': true,
+            if (pieces.offset > 0) 'offset': pieces.offset,
+            'totalSize': ?pieces.totalSize,
+          },
         });
         var sent = 0;
         await for (final piece in pieces.bytes) {

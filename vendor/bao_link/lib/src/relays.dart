@@ -6,11 +6,25 @@
 ///
 /// A relay only passes along what is sealed between the two ends; it
 /// cannot read it.
-const defaultLinkRelays = [
+const defaultLinkRelays = ['https://relay-hk1.baocode.dev'];
+
+/// 已下线的内置中继（NXDOMAIN）。只要列表中还存在可用中继，就过滤掉这些旧地址。
+const retiredLinkRelays = {
   'https://relay-us1.baocode.dev',
-  'https://relay-hk1.baocode.dev',
   'https://relay-jp1.baocode.dev',
-];
+};
+
+/// 过滤 [retiredLinkRelays]（仅当至少保留一个其他中继时生效）。
+List<String> filterActiveRelays(Iterable<String> urls) {
+  final normalized = <String>{
+    for (final url in urls) parseRelayUrl(url) ?? url,
+  };
+  final active = [
+    for (final url in normalized)
+      if (!retiredLinkRelays.contains(url)) url,
+  ];
+  return active.isNotEmpty ? active : normalized.toList();
+}
 
 /// [text] as a relay URL (`https://host[:port]`, a bare host taken as
 /// https), or null when it is not one.
