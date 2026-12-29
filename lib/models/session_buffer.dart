@@ -19,6 +19,7 @@ class SessionBuffer {
   List<LinkChoice> choices = [];
   List<LinkTask> tasks = [];
   List<Map<String, Object?>> changes = [];
+  List<Map<String, Object?>> queued = [];
   int revision = 0;
 
   void apply(LinkSessionUpdate update, {bool snapshot = false}) {
@@ -46,6 +47,7 @@ class SessionBuffer {
     goal = update.goal;
     context = update.context;
     if (update.quota != null) quota = update.quota;
+    if (update.queued != null) queued = update.queued!;
     error = null;
     revision++;
   }

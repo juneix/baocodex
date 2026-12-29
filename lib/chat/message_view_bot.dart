@@ -129,6 +129,35 @@ extension _BotMessage on MessageView {
                 );
               },
             ),
+          if (sticker == null && text.trim().isNotEmpty) ...[
+            ListTile(
+              leading: const Icon(Icons.forward_outlined, size: 20),
+              title: Text(state.tr('转发', 'Forward')),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                showForwardSheet(
+                  context,
+                  state,
+                  desktopId: desktopId,
+                  sourceTitle: bot?.bot.name ?? '',
+                  snippets: [text],
+                );
+              },
+            ),
+            ListTile(
+              leading: const LucideIcon('image', size: 20),
+              title: Text(state.tr('复制为图片', 'Save as image')),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                saveReplyAsImage(
+                  context,
+                  state,
+                  text: text,
+                  title: bot?.bot.name,
+                );
+              },
+            ),
+          ],
           if (user && onEdit != null)
             ListTile(
               leading: const LucideIcon('pencil', size: 20),

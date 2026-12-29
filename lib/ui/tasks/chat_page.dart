@@ -205,7 +205,8 @@ class _ChatPageState extends State<ChatPage> {
   final _images = <DraftImage>[];
   final _mentions = <String>{};
   Timer? _draftTimer;
-  bool _sending = false, _commandBusy = false, _picking = false;
+  bool _sending = false, _commandBusy = false, _picking = false, _polishing = false;
+  String? _polishId;
 
   /// The conversation has been asked for once: an empty one is empty, not
   /// still on its way.
@@ -1351,7 +1352,22 @@ class _ChatPageState extends State<ChatPage> {
                                 _openSessionPanel();
                               }
                             },
-                      child: _historyArea(context, buffer, rows, bot, ready),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final wide = constraints.maxWidth >= 760;
+                          final inner = _historyArea(context, buffer, rows, bot, ready);
+                          if (!wide) return inner;
+                          return Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 720),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 24),
+                                child: inner,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ),
                   if (buffer.interaction case final request?)
@@ -1538,20 +1554,6 @@ class _ChatPageState extends State<ChatPage> {
             child: _capsule(
               context,
               children: [
-                if (widget.onToggleFiles != null)
-                  IconButton(
-                    key: const ValueKey('chat-toggle-files-panel'),
-                    tooltip: tr('文件面板', 'Files panel'),
-                    style: _capsuleButton(context),
-                    icon: LucideIcon(
-                      'folder',
-                      size: 20,
-                      color: widget.filesPanelOpen
-                          ? Theme.of(context).colorScheme.primary
-                          : null,
-                    ),
-                    onPressed: widget.onToggleFiles,
-                  ),
                 if (widget.onNewConversation != null)
                   IconButton(
                     tooltip: tr('新对话', 'New conversation'),
@@ -1569,7 +1571,7 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                     child: const LucideIcon('ellipsis', size: 20),
                   ),
-                  onPressed: _openSessionPanel,
+                  onPressed: widget.onToggleFiles ?? _openSessionPanel,
                 ),
               ],
             ),
@@ -1670,6 +1672,7 @@ class _ChatPageState extends State<ChatPage> {
   ButtonStyle _circleButton(BuildContext context) =>
       IconButton.styleFrom(
         fixedSize: const Size.square(MobileSizes.iconButton),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: EdgeInsets.zero,
         backgroundColor: Colors.transparent,
         foregroundColor: Theme.of(context).colorScheme.onSurface,

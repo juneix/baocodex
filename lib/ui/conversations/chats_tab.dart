@@ -18,6 +18,7 @@ import '../../link/phone_link.dart' show DesktopLinkStatus;
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../tasks/chat_page.dart';
+import '../tasks/usage_sheet.dart';
 import '../bots/bots_tab.dart';
 import '../devices/device_menu.dart';
 import '../devices/devices_page.dart';
@@ -531,6 +532,112 @@ class _ChatsTabState extends State<ChatsTab> {
                 ),
               ),
               Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        state.tr('用量', 'Usage'),
+                        style: MobileTheme.metaStyleOf(context),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              if (!wide) Navigator.pop(context);
+                              showSessionUsageSheet(
+                                context,
+                                state,
+                                desktopId: desktopId,
+                                sessionId: current?.session,
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .surfaceContainerLow,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                children: [
+                                  const LucideIcon('activity', size: 15),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      state.tr('会话统计', 'Stats'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: desktopId == null
+                                ? null
+                                : () {
+                                    if (!wide) Navigator.pop(context);
+                                    showQuotaSheet(
+                                      context,
+                                      state,
+                                      desktopId: desktopId,
+                                      sessionId: current?.session,
+                                    );
+                                  },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .surfaceContainerLow,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                children: [
+                                  const LucideIcon('zap', size: 15),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      state.tr('Antigravity', 'Quota'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
@@ -762,8 +869,8 @@ class _ChatsTabState extends State<ChatsTab> {
       );
     }
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final sidebarWidth = (screenWidth * 0.30).clamp(240.0, 360.0);
-    final filesWidth = (screenWidth * 0.32).clamp(280.0, 420.0);
+    final sidebarWidth = (screenWidth * 0.26).clamp(240.0, 310.0);
+    final filesWidth = (screenWidth * 0.28).clamp(260.0, 340.0);
     final dividerColor = Theme.of(context).colorScheme.outlineVariant;
     return Scaffold(
       key: _scaffold,
@@ -794,38 +901,11 @@ class _ChatsTabState extends State<ChatsTab> {
                     left: BorderSide(color: dividerColor, width: .5),
                   ),
                 ),
-                child: Column(
-                  children: [
-                    SafeArea(
-                      bottom: false,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                state.tr('文件浏览', 'Files'),
-                                style: Theme.of(context).textTheme.titleSmall,
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: state.tr('收起文件面板', 'Close files panel'),
-                              icon: const LucideIcon('x', size: 18),
-                              onPressed: () =>
-                                  setState(() => _filesPanelOpen = false),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: FilesPage(
-                        key: ValueKey('side-files-${project.desktopId}-${project.project.id}'),
-                        state: state,
-                        project: project,
-                      ),
-                    ),
-                  ],
+                child: FilesPage(
+                  key: ValueKey('side-files-${project.desktopId}-${project.project.id}'),
+                  state: state,
+                  project: project,
+                  onClosePanel: () => setState(() => _filesPanelOpen = false),
                 ),
               ),
             ),
@@ -856,6 +936,7 @@ class _ChatsTabState extends State<ChatsTab> {
   static ButtonStyle _softButton(BuildContext context) =>
       IconButton.styleFrom(
         fixedSize: const Size.square(MobileSizes.iconButton),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: EdgeInsets.zero,
         backgroundColor: Colors.transparent,
         foregroundColor: Theme.of(context).colorScheme.onSurface,

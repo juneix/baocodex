@@ -920,6 +920,181 @@ extension _Composer on _ChatPageState {
     );
   }
 
+  Widget _queuedBar(SessionBuffer buffer) {
+    if (buffer.queued.isEmpty || !_hasSession) return const SizedBox.shrink();
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.outlineVariant, width: .5),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final entry in buffer.queued)
+            Builder(
+              builder: (context) {
+                final id = entry['id'] as String? ?? '';
+                final held = entry['held'] == true;
+                final item = ChatCodec.decode(entry['item']);
+                final preview = item is UserMessageItem
+                    ? item.text.trim()
+                    : '';
+                return Row(
+                  children: [
+                    Icon(
+                      held ? Icons.pause_circle_outline : Icons.schedule,
+                      size: 15,
+                      color: held ? colors.tertiary : colors.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        preview.isEmpty
+                            ? tr('排队消息', 'Queued message')
+                            : preview,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: MobileTheme.metaStyleOf(context),
+                      ),
+                    ),
+                    if (id.isNotEmpty) ...[
+                      IconButton(
+                        tooltip: held
+                            ? tr('恢复自动发送', 'Resume auto-send')
+                            : tr('挂起暂不发送', 'Hold'),
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                        icon: Icon(
+                          held ? Icons.play_arrow : Icons.pause,
+                          size: 16,
+                        ),
+                        onPressed: !_online
+                            ? null
+                            : () => runUi(
+                                context,
+                                () => widget.state.request(
+                                  widget.desktopId,
+                                  LinkMethods.setQueuedHeld,
+                                  {
+                                    'session': _sessionId,
+                                    'id': id,
+                                    'held': !held,
+                                  },
+                                ),
+                              ),
+                      ),
+                      IconButton(
+                        tooltip: tr('立即发送', 'Send now'),
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                        icon: const Icon(Icons.arrow_upward, size: 16),
+                        onPressed: !_online
+                            ? null
+                            : () => runUi(
+                                context,
+                                () => widget.state.request(
+                                  widget.desktopId,
+                                  LinkMethods.sendQueuedNow,
+                                  {'session': _sessionId, 'id': id},
+                                ),
+                              ),
+                      ),
+                      IconButton(
+                        tooltip: tr('撤回', 'Cancel'),
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                        icon: const LucideIcon('x', size: 15),
+                        onPressed: !_online
+                            ? null
+                            : () => runUi(
+                                context,
+                                () => widget.state.request(
+                                  widget.desktopId,
+                                  LinkMethods.cancelQueued,
+                                  {'session': _sessionId, 'id': id},
+                                ),
+                              ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _polishPrompt() async {
+    if (_polishing) {
+      final id = _polishId;
+      if (id != null) {
+        widget.state.request(
+          widget.desktopId,
+          LinkMethods.cancelPolishPrompt,
+          {'id': id},
+        ).ignore();
+      }
+      if (mounted) setState(() => _polishing = false);
+      return;
+    }
+    final text = _composer.text.trim();
+    if (text.isEmpty || !_online) return;
+    final id = 'polish_${DateTime.now().millisecondsSinceEpoch}';
+    setState(() {
+      _polishing = true;
+      _polishId = id;
+    });
+    try {
+      final result = await widget.state.request(
+        widget.desktopId,
+        LinkMethods.polishPrompt,
+        {
+          'text': text,
+          if (_hasSession) 'session': _sessionId,
+          if (widget.projectId != null) 'project': widget.projectId,
+          'id': id,
+        },
+      );
+      if (!mounted || _polishId != id) return;
+      final polished = result is Map ? result['text'] as String? : null;
+      if (polished != null && polished.trim().isNotEmpty) {
+        _composer.text = polished.trim();
+        _composer.selection = TextSelection.collapsed(
+          offset: _composer.text.length,
+        );
+        _draftChanged();
+      }
+    } on LinkRemoteException catch (error) {
+      if (mounted && error.code == 'unknown') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr('此电脑暂不支持提示词润色。', 'Prompt polishing is not supported on this desktop.'),
+            ),
+          ),
+        );
+      }
+    } on Object {
+      /* 忽略取消或断线。 */
+    } finally {
+      if (mounted && _polishId == id) {
+        setState(() {
+          _polishing = false;
+          _polishId = null;
+        });
+      }
+    }
+  }
+
   Widget _composerView(SessionBuffer buffer, bool ready) {
     if (_composerFocus.hasFocus) {
       final inset = MediaQuery.viewInsetsOf(context).bottom;
@@ -931,28 +1106,32 @@ extension _Composer on _ChatPageState {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (bot && live) BotWorkingLine(tr: tr, since: _turnStart(buffer)),
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ..._composerNotices(),
-              if (_hasSession && !bot)
-                ChatActivityCard(
-                  key: ValueKey((widget.desktopId, _sessionId)),
-                  state: widget.state,
-                  desktopId: widget.desktopId,
-                  sessionId: _sessionId,
-                  projectId: widget.projectId,
-                  agents: projectRunningAgents(
-                    buffer.items.map(ChatCodec.decode).whereType<ChatItem>(),
-                    buffer.tasks,
-                  ),
-                  onOpenAgent: _openRunningAgent,
-                  foldSignal: _trayFold,
-                ),
-              if (!bot) _slashMenu(),
-              _suggestionChips(buffer),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ..._composerNotices(),
+                  if (_hasSession && !bot)
+                    ChatActivityCard(
+                      key: ValueKey((widget.desktopId, _sessionId)),
+                      state: widget.state,
+                      desktopId: widget.desktopId,
+                      sessionId: _sessionId,
+                      projectId: widget.projectId,
+                      agents: projectRunningAgents(
+                        buffer.items.map(ChatCodec.decode).whereType<ChatItem>(),
+                        buffer.tasks,
+                      ),
+                      onOpenAgent: _openRunningAgent,
+                      foldSignal: _trayFold,
+                    ),
+                  if (!bot) _slashMenu(),
+                  if (!bot) _queuedBar(buffer),
+                  _suggestionChips(buffer),
               DecoratedBox(
                 key: const ValueKey('composer-input-surface'),
                 decoration: _composerDecoration,
@@ -1015,7 +1194,9 @@ extension _Composer on _ChatPageState {
                   ],
                 ),
               ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
         if (bot && _addOpen && _emojiPanel && !_sending)
@@ -1079,6 +1260,25 @@ extension _Composer on _ChatPageState {
         final actions = Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (widget.botId == null && (hasDraft || _polishing) && _online)
+              IconButton(
+                key: const ValueKey('composer-polish'),
+                tooltip: _polishing
+                    ? tr('取消润色', 'Cancel polish')
+                    : tr('润色提示词', 'Polish prompt'),
+                style: IconButton.styleFrom(
+                  fixedSize: const Size.square(MobileSizes.iconButton),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: EdgeInsets.zero,
+                ),
+                icon: _polishing
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const LucideIcon('sparkles', size: 17),
+                onPressed: _polishPrompt,
+              ),
             if (!showSend) _stopAction(size: MobileSizes.iconButton),
             if (showSend)
               ChatComposerAction(

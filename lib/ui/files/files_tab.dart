@@ -119,6 +119,7 @@ class FilesPage extends StatefulWidget {
     this.listing,
     this.picking = false,
     this.rootRoute,
+    this.onClosePanel,
   });
   final AppState state;
   final ProjectRef project;
@@ -128,6 +129,9 @@ class FilesPage extends StatefulWidget {
   /// 对话里 @ 文件时用：点文件不打开，而是把它的路径带回去（一层层退回）。
   final bool picking;
   final Route<dynamic>? rootRoute;
+
+  /// 嵌入平板右侧面板时传入：隐藏返回键并在顶栏显示收起按钮。
+  final VoidCallback? onClosePanel;
   @override
   State<FilesPage> createState() => _FilesPageState();
 }
@@ -276,6 +280,7 @@ class _FilesPageState extends State<FilesPage> {
     final state = widget.state;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: widget.onClosePanel == null,
         leadingWidth: widget.prefix.isEmpty ? null : 104,
         leading: widget.prefix.isEmpty
             ? null
@@ -288,7 +293,7 @@ class _FilesPageState extends State<FilesPage> {
                     padding: EdgeInsets.zero,
                     visualDensity: VisualDensity.compact,
                     icon: const LucideIcon('x', size: 20),
-                    onPressed: _closeBrowser,
+                    onPressed: widget.onClosePanel ?? _closeBrowser,
                   ),
                 ],
               ),
@@ -301,6 +306,12 @@ class _FilesPageState extends State<FilesPage> {
         ),
         actions: [
           _viewSwitch(),
+          if (widget.onClosePanel != null && widget.prefix.isEmpty)
+            IconButton(
+              tooltip: state.tr('收起文件面板', 'Close files panel'),
+              icon: const LucideIcon('x', size: 20),
+              onPressed: widget.onClosePanel,
+            ),
         ],
       ),
       body: Column(

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.8
+
+Polishes tablet layout and dark-mode liquid glass, adds sidebar usage/quota sheets, queue controls, prompt polishing, message forwarding, and save-as-image.
+
+- Fixes circular glass menu buttons, removes the duplicate right-panel header, and refines dark-mode liquid glass contrast.
+- Restores the two-button top-right capsule on tablet (dots toggle the right panel) and centers the conversation column with breathing room.
+- Adds a sidebar Usage section with bottom sheets for synced session stats and account-level Antigravity quota.
+- Adds the server-side queued prompt control bar (hold/send now/cancel) and the prompt polish button above/in the composer.
+- Adds message forwarding (to bots or conversations) and save-reply-as-image in Bot message actions.
+
 ## 1.1.7
 
 Syncs desktop link improvements, adds tablet split-view and subtle liquid glass styling, polishes the composer, and fixes notifications.

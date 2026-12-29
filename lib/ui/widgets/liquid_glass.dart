@@ -28,9 +28,9 @@ class LiquidGlassSurface extends StatelessWidget {
         borderRadius: borderRadius,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? .28 : .07),
-            blurRadius: 12,
-            offset: const Offset(0, 3),
+            color: Colors.black.withValues(alpha: dark ? .32 : .07),
+            blurRadius: dark ? 10 : 12,
+            offset: const Offset(0, 2),
           ),
         ],
       ),
@@ -46,14 +46,10 @@ class LiquidGlassSurface extends StatelessWidget {
                 end: Alignment.bottomRight,
                 colors: dark
                     ? [
-                        (darkTint == true
-                                ? const Color(0xFF3A3A3C)
-                                : scheme.surfaceContainerHigh)
-                            .withValues(alpha: darkTint == true ? .78 : .68),
-                        (darkTint == true
-                                ? const Color(0xFF1F1F21)
-                                : scheme.surfaceContainer)
-                            .withValues(alpha: darkTint == true ? .72 : .46),
+                        const Color(0xFF2C2C2E)
+                            .withValues(alpha: darkTint == true ? .84 : .64),
+                        const Color(0xFF1C1C1E)
+                            .withValues(alpha: darkTint == true ? .78 : .54),
                       ]
                     : [
                         Colors.white.withValues(alpha: .82),
@@ -62,9 +58,9 @@ class LiquidGlassSurface extends StatelessWidget {
               ),
               border: Border.all(
                 color: dark
-                    ? Colors.white.withValues(alpha: .18)
+                    ? Colors.white.withValues(alpha: darkTint == true ? .14 : .10)
                     : Colors.white.withValues(alpha: .88),
-                width: .8,
+                width: dark ? .6 : .8,
               ),
             ),
             child: child,
