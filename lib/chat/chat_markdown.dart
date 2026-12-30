@@ -2,6 +2,7 @@
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -176,8 +177,13 @@ class _ChatMarkdownState extends State<ChatMarkdown> {
         ? _selectedText.trim()
         : widget.text.trim(),
     sourceTitle: widget.sourceTitle,
-    onCopy: () =>
-        selectableRegionState.copySelection(SelectionChangedCause.toolbar),
+    onCopy: () {
+      final value = _selectedText.trim().isNotEmpty
+          ? _selectedText
+          : widget.text;
+      Clipboard.setData(ClipboardData(text: value));
+      selectableRegionState.clearSelection();
+    },
     onSelectAll: () =>
         selectableRegionState.selectAll(SelectionChangedCause.toolbar),
     onClear: selectableRegionState.clearSelection,

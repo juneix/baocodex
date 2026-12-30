@@ -68,7 +68,7 @@ Future<void> openWithApp(
   }
   await const MethodChannel('local.baocode.mobile/platform').invokeMethod<void>(
     'openWithApp',
-    {'name': name, 'bytes': bytes, if (title != null) 'title': title},
+    {'name': name, 'bytes': bytes, 'title': ?title},
   );
 }
 
@@ -82,6 +82,6 @@ Future<void> shareImage(
   }
   await const MethodChannel('local.baocode.mobile/platform').invokeMethod<void>(
     'shareImage',
-    {'name': name, 'bytes': bytes, if (title != null) 'title': title},
+    {'name': name, 'bytes': bytes, 'title': ?title},
   );
 }
