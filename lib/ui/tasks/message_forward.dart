@@ -11,10 +11,161 @@ import '../../chat/chat_markdown.dart';
 import '../../platform/file_export.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../files/local_file_preview.dart';
 import '../widgets/bottom_sheet_panel.dart';
 import '../widgets/lucide_icon.dart';
 import '../widgets/mobile_widgets.dart';
 import 'chat_page.dart';
+
+/// 接收其他应用分享/打开的文件：先弹出目标对话选择（右上角带 `view` 预览入口），
+/// 选好后填入目标输入框草稿而不直接发送。
+Future<void> showIncomingFileForwardSheet(
+  BuildContext context,
+  AppState state, {
+  required String name,
+  required String text,
+}) async {
+  final body = text.trim();
+  if (body.isEmpty) return;
+  final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
+  final previewable = RegExp(
+    r'^(md|markdown|mdown|mkd|txt|log|json|ya?ml|toml|xml|csv|html?|css|js|ts|jsx|tsx|dart|kt|java|py|go|rs|sh|sql|c|cpp|h)$',
+  ).hasMatch(ext);
+  final formatted = '【$name】\n```$ext\n$body\n```';
+
+  final bots = state.bots.toList();
+  final sessions = state.sessions.take(25).toList();
+
+  final target =
+      await showBottomSheetPanel<
+        ({String desktopId, String? botId, String? sessionId, String name})
+      >(
+        context,
+        title: state.tr('转发文件到…', 'Forward file to…'),
+        closeLabel: state.tr('关闭', 'Close'),
+        size: SheetSize.medium,
+        actions: [
+          if (previewable)
+            IconButton(
+              tooltip: state.tr('仅预览', 'Preview'),
+              icon: const LucideIcon('view', size: 20),
+              onPressed: () {
+                Navigator.pop(context);
+                openPage<void>(
+                  context,
+                  LocalFilePreviewPage(state: state, name: name, text: text),
+                );
+              },
+            ),
+        ],
+        builder: (sheetContext) => ListView(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+          children: [
+            if (bots.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: Text('Bots', style: MobileTheme.metaStyleOf(sheetContext)),
+              ),
+              for (final ref in bots)
+                ListTile(
+                  leading: const LucideIcon('bot', size: 20),
+                  title: Text(ref.bot.name),
+                  subtitle: Text(
+                    state.desktopName(ref.desktopId),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: MobileTheme.metaStyleOf(sheetContext),
+                  ),
+                  onTap: () => Navigator.pop(sheetContext, (
+                    desktopId: ref.desktopId,
+                    botId: ref.bot.id,
+                    sessionId: null,
+                    name: ref.bot.name,
+                  )),
+                ),
+            ],
+            if (sessions.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                child: Text(
+                  state.tr('最近对话', 'Recent conversations'),
+                  style: MobileTheme.metaStyleOf(sheetContext),
+                ),
+              ),
+              for (final ref in sessions)
+                ListTile(
+                  leading: const LucideIcon('message-circle', size: 20),
+                  title: Text(
+                    ref.session.title.isEmpty
+                        ? state.tr('未命名对话', 'Untitled')
+                        : ref.session.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    state.desktopName(ref.desktopId),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: MobileTheme.metaStyleOf(sheetContext),
+                  ),
+                  onTap: () => Navigator.pop(sheetContext, (
+                    desktopId: ref.desktopId,
+                    botId: null,
+                    sessionId: ref.session.id,
+                    name: ref.session.title,
+                  )),
+                ),
+            ],
+          ],
+        ),
+      );
+  if (target == null || !context.mounted) return;
+  final botRef = target.botId == null
+      ? null
+      : state.bots
+            .where(
+              (b) => b.desktopId == target.desktopId && b.bot.id == target.botId,
+            )
+            .firstOrNull;
+  final sessionRef = target.sessionId == null
+      ? null
+      : state.sessions
+            .where(
+              (s) =>
+                  s.desktopId == target.desktopId &&
+                  s.session.id == target.sessionId,
+            )
+            .firstOrNull;
+  final draftKey = botRef != null
+      ? 'bot:${botRef.bot.id}'
+      : sessionRef?.session.id;
+  if (draftKey == null) return;
+
+  final existing = state.draft(target.desktopId, draftKey);
+  final nextDraft = existing.trim().isEmpty
+      ? '$formatted\n\n'
+      : '${existing.trimRight()}\n\n$formatted\n\n';
+  await state.setDraft(target.desktopId, draftKey, nextDraft);
+  if (!context.mounted) return;
+
+  await openPage<void>(
+    context,
+    ChatPage(
+      state: state,
+      desktopId: target.desktopId,
+      sessionId: botRef != null
+          ? (botRef.bot.session ?? 'bot:${botRef.bot.id}')
+          : sessionRef!.session.id,
+      projectId: sessionRef?.session.project,
+      title: botRef != null
+          ? botRef.bot.name
+          : (sessionRef!.session.title.isEmpty
+                ? state.tr('未命名对话', 'Untitled')
+                : sessionRef.session.title),
+      botId: botRef?.bot.id,
+    ),
+  );
+}
 
 /// 将一条或多条消息填入目标 Bot 或对话的输入框，避免误触直接发送。
 Future<void> showForwardSheet(
@@ -187,7 +338,7 @@ Future<void> saveReplyAsImage(
     context,
     title: state.tr('导出图片', 'Export image'),
     closeLabel: state.tr('关闭', 'Close'),
-    size: SheetSize.large,
+    size: SheetSize.medium,
     actions: [
       ValueListenableBuilder<String?>(
         valueListenable: busyAction,
@@ -221,8 +372,9 @@ Future<void> saveReplyAsImage(
       final border = dark ? const Color(0xFF3E3B36) : const Color(0xFFDCD3C4);
       final muted = dark ? const Color(0xFF9E9689) : const Color(0xFF9A8F7E);
       return Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
+          Flexible(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: RepaintBoundary(

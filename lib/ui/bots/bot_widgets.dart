@@ -214,10 +214,15 @@ String _abilityDetail(AppState state, BotAbility ability) => switch (ability) {
   ),
 };
 
-String _modeNote(AppState state) => state.tr(
-  '关掉后它能读写文件、运行命令，在你们聊到的项目里自己动手，或派给 Agent；每轮会多带一万多 token 的工具说明。',
-  'Off, it can read and write files and run commands in the projects you talk about, or hand work to an agent; each turn carries 10K+ tokens of tool descriptions.',
-);
+String _modeNote(AppState state, {required bool chatOnly}) => chatOnly
+    ? state.tr(
+        '只陪你聊天，不读写文件、不运行命令，每轮也少带 1 万多 token 的工具说明。',
+        'Just chats with you — no file reads/writes or commands, and saves 10K+ tokens of tool descriptions per turn.',
+      )
+    : state.tr(
+        '能读写文件、运行命令，在你们聊到的项目里，自己动手或派给 Agent。每轮会多带 1 万多 token 的工具说明。',
+        'Can read and write files and run commands in the projects you talk about, or hand work to an agent. Each turn carries 10K+ tokens of tool descriptions.',
+      );
 
 String _identityNote(AppState state) => state.tr(
   '它是谁、怎么说话、和你是什么关系，都由你来写。',

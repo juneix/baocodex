@@ -143,7 +143,7 @@ class SettingsPage extends StatelessWidget {
               ),
               SettingsRow(
                 state.tr('语音朗读 Beta', 'Voice read-aloud (Beta)'),
-                icon: 'activity',
+                icon: 'speech',
                 value: ttsProviderLabel(state.settings, state.tr),
                 onTap: () =>
                     openPage<void>(context, VoiceSettingsPage(state: state)),

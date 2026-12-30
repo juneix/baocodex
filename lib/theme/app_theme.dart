@@ -1,6 +1,9 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
+import '../ui/widgets/liquid_glass.dart';
+import '../ui/widgets/lucide_icon.dart';
+
 class _MobilePageTransitionsBuilder extends CupertinoPageTransitionsBuilder {
   const _MobilePageTransitionsBuilder();
 
@@ -451,6 +454,16 @@ abstract final class MobileTheme {
         centerTitle: true,
         scrolledUnderElevation: 0,
         titleTextStyle: text.titleMedium,
+      ),
+      actionIconTheme: ActionIconThemeData(
+        backButtonIconBuilder: (_) => const SizedBox.square(
+          dimension: MobileSizes.iconButton,
+          child: LiquidGlassSurface(
+            child: Center(
+              child: LucideIcon('arrow-left', size: 18),
+            ),
+          ),
+        ),
       ),
       listTileTheme: ListTileThemeData(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16),

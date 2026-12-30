@@ -984,11 +984,13 @@ class EmptyPanel extends StatelessWidget {
     this.text, {
     super.key,
     this.icon = Icons.chat_bubble_outline,
+    this.lucideIcon,
     this.actionLabel,
     this.onAction,
   });
   final String text;
   final IconData icon;
+  final String? lucideIcon;
   final String? actionLabel;
   final VoidCallback? onAction;
   @override
@@ -998,7 +1000,10 @@ class EmptyPanel extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 42, color: Theme.of(context).hintColor),
+          if (lucideIcon != null)
+            LucideIcon(lucideIcon!, size: 42, color: Theme.of(context).hintColor)
+          else
+            Icon(icon, size: 42, color: Theme.of(context).hintColor),
           const SizedBox(height: 16),
           Text(
             text,

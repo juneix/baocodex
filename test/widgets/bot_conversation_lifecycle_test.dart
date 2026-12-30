@@ -417,7 +417,7 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('表情通过加号进入，插入和退格按完整字符并可切回输入', (tester) async {
+  testWidgets('Bot 加号菜单提供上传手机文件入口，不显示表情入口', (tester) async {
     final state = _State();
     addTearDown(state.dispose);
     await tester.pumpWidget(
@@ -434,45 +434,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('composer-add')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('chat-action-emoji')));
-    await tester.pumpAndSettle();
-    final panel = find.byKey(const ValueKey('chat-emoji'));
-    expect(panel, findsOneWidget);
-    expect(find.byTooltip('键盘'), findsNothing);
-    expect(find.byType(BottomSheet), findsNothing);
-    expect(
-      tester.getTopLeft(panel).dy,
-      greaterThan(
-        tester
-            .getBottomLeft(find.byKey(const ValueKey('composer-input-surface')))
-            .dy,
-      ),
-    );
-
-    await tester.tap(find.byKey(const ValueKey('emoji-0')));
-    await tester.tap(find.byKey(const ValueKey('emoji-1')));
-    await tester.pump();
-    final field = tester.widget<TextField>(find.byType(TextField));
-    expect(field.controller!.text, '😀😁');
-    await tester.tap(find.byTooltip('删除'));
-    await tester.pump();
-    expect(field.controller!.text, '😀');
-    await tester.tap(find.byTooltip('删除'));
-    await tester.pump();
-    expect(field.controller!.text, '');
-
-    await tester.tap(find.byKey(const ValueKey('composer-add')));
-    await tester.pumpAndSettle();
-    expect(panel, findsNothing);
-    expect(find.byKey(const ValueKey('chat-actions')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('chat-action-emoji')));
-    await tester.pumpAndSettle();
-    expect(panel, findsOneWidget);
-
-    await tester.tap(find.byType(TextField).first);
-    await tester.pumpAndSettle();
-    expect(panel, findsNothing);
-    expect(find.byKey(const ValueKey('composer-add')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-action-upload-file')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-action-emoji')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });

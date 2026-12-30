@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/lucide_icon.dart';
 
 /// 同步超过 300ms 才算“同步中”，快同步不闪；由标题下的状态行显示，不占独立一行。
 class SessionSyncGate extends StatefulWidget {
@@ -107,7 +108,7 @@ class _SessionSyncNoticeState extends State<SessionSyncNotice> {
         constraints: const BoxConstraints(minHeight: 32),
         child: Row(
           children: [
-            Icon(Icons.info_outline, size: 14, color: color),
+            LucideIcon('info', size: 14, color: color),
             const SizedBox(width: 8),
             Expanded(
               child: InkWell(

@@ -73,7 +73,7 @@ Future<T?> showBottomSheetPanel<T>(
   required String closeLabel,
   required WidgetBuilder builder,
   List<Widget> actions = const [],
-  SheetSize size = SheetSize.large,
+  SheetSize size = SheetSize.medium,
 }) => showBottomSheetSurface<T>(
   context,
   size: size,

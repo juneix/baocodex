@@ -500,7 +500,7 @@ class _BotEditPageState extends State<BotEditPage> {
                   ),
                 ],
               ),
-              _Note(_modeNote(state)),
+              _Note(_modeNote(state, chatOnly: _chatOnly)),
               SectionLabel(state.tr('能力', 'Abilities')),
               GroupCard(
                 children: [

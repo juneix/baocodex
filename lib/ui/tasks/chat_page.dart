@@ -29,6 +29,7 @@ import '../../theme/app_theme.dart';
 import '../../state/conversation_binding.dart';
 import '../../state/conversation_input.dart';
 import '../../state/local_message_queue.dart';
+import '../../state/upload_file.dart';
 import '../files/files_tab.dart';
 import '../bots/bots_tab.dart';
 import '../widgets/image_gallery.dart';
@@ -207,6 +208,7 @@ class _ChatPageState extends State<ChatPage> {
   );
   final _images = <DraftImage>[];
   final _mentions = <String>{};
+  final _selectedSuggestions = <String>[];
   Timer? _draftTimer;
   bool _sending = false, _commandBusy = false, _picking = false, _polishing = false;
   bool _rightPanelOpen = false;
@@ -1473,7 +1475,7 @@ class _ChatPageState extends State<ChatPage> {
                         onPressed: !_online || buffer.live || _commandBusy
                             ? null
                             : () => _startPlan(buffer.items[pending]),
-                        icon: const Icon(Icons.play_arrow),
+                        icon: const LucideIcon('play', size: 18),
                         label: Text(tr('开始执行计划', 'Start plan')),
                       ),
                     ),
@@ -1569,7 +1571,9 @@ class _ChatPageState extends State<ChatPage> {
     centerTitle: false,
     titleSpacing: 8,
     // 顶栏两侧与内容区、输入区同一条边线。
-    leadingWidth: widget.onOpenNavigation != null ? 52 : null,
+    leadingWidth: widget.onOpenNavigation != null || widget.botId != null
+        ? 52
+        : null,
     leading: widget.onOpenNavigation != null
         ? Padding(
             padding: const EdgeInsets.only(left: 16),
@@ -1593,10 +1597,21 @@ class _ChatPageState extends State<ChatPage> {
           )
         : widget.botId == null
         ? null
-        : IconButton(
-            tooltip: tr('返回', 'Back'),
-            onPressed: () => Navigator.maybePop(context),
-            icon: const LucideIcon('arrow-left', size: 22),
+        : Padding(
+            padding: const EdgeInsets.only(left: 16),
+            child: Center(
+              child: SizedBox.square(
+                dimension: MobileSizes.iconButton,
+                child: LiquidGlassSurface(
+                  child: IconButton(
+                    tooltip: tr('返回', 'Back'),
+                    style: _circleButton(context),
+                    onPressed: () => Navigator.maybePop(context),
+                    icon: const LucideIcon('arrow-left', size: 18),
+                  ),
+                ),
+              ),
+            ),
           ),
     title: SessionSyncGate(
       online: _online,
@@ -1897,20 +1912,29 @@ class _ChatPageState extends State<ChatPage> {
         size: 10,
         color: scheme.primary,
       ),
-      DesktopLinkStatus.online => Icon(
-        Icons.circle,
-        size: 7,
-        color: MobileTheme.statusColorsOf(context).success,
+      DesktopLinkStatus.online => Container(
+        width: 7,
+        height: 7,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: MobileTheme.statusColorsOf(context).success,
+        ),
       ),
-      DesktopLinkStatus.needsPairing => Icon(
-        Icons.circle,
-        size: 7,
-        color: scheme.error,
+      DesktopLinkStatus.needsPairing => Container(
+        width: 7,
+        height: 7,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: scheme.error,
+        ),
       ),
-      DesktopLinkStatus.offline => Icon(
-        Icons.circle,
-        size: 7,
-        color: scheme.onSurfaceVariant,
+      DesktopLinkStatus.offline => Container(
+        width: 7,
+        height: 7,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: scheme.onSurfaceVariant,
+        ),
       ),
     };
     final label = switch (status) {

@@ -372,18 +372,18 @@ class _VoiceSettingsPageState extends State<VoiceSettingsPage> {
                                   playState.phase == TtsPlaybackPhase.playing) {
                                 return IconButton(
                                   tooltip: state.tr('暂停', 'Pause'),
-                                  icon: const Icon(
-                                    Icons.pause_rounded,
-                                    size: 20,
+                                  icon: const LucideIcon(
+                                    'pause',
+                                    size: 18,
                                   ),
                                   onPressed: () => TtsSpeaker.stop(),
                                 );
                               }
                               return IconButton(
                                 tooltip: state.tr('试听', 'Preview'),
-                                icon: const Icon(
-                                  Icons.play_arrow_rounded,
-                                  size: 20,
+                                icon: const LucideIcon(
+                                  'play',
+                                  size: 18,
                                 ),
                                 onPressed: () => _previewVoice(voice),
                               );
@@ -526,13 +526,13 @@ class _VoiceDetailPageState extends State<VoiceDetailPage> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : Icon(
+                              : LucideIcon(
                                   active &&
                                           playState.phase ==
                                               TtsPlaybackPhase.playing
-                                      ? Icons.pause_rounded
-                                      : Icons.play_arrow_rounded,
-                                  size: 20,
+                                      ? 'pause'
+                                      : 'play',
+                                  size: 18,
                                 ),
                           onTap: () {
                             if (active && playState.isActive) {
@@ -588,11 +588,9 @@ class _VoiceDetailPageState extends State<VoiceDetailPage> {
                             height: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : Icon(
-                            playing
-                                ? Icons.pause_rounded
-                                : Icons.graphic_eq_rounded,
-                            size: 20,
+                        : LucideIcon(
+                            playing ? 'pause' : 'audio-lines',
+                            size: 18,
                           ),
                     label: Text(
                       loading

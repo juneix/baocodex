@@ -804,14 +804,55 @@ TextSpan _inlines(
   children: [for (final node in nodes) _inline(node, options)],
 );
 
+final _bareFilePath = RegExp(
+  r'(?<![\w/:@.-])((?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+\.(?:md|markdown|mdown|mkd|png|jpe?g|gif|webp|svg|dart|kt|java|swift|js|ts|jsx|tsx|py|go|rs|json|ya?ml|toml|xml|html?|css|sh|sql|txt|log)(?::\d+(?::\d+|-\d+)?|#L?\d+(?:-L?\d+)?)?)(?![\w/])',
+  caseSensitive: false,
+);
+
 InlineSpan _inline(md.Node node, MarkdownOptions options) {
   if (node is md.Text) {
     // A comment is the writer's note, not shown (as HTML has it); the
     // parser joins it to the text after it.
-    final text = node.text.contains('<!--')
+    final raw = node.text.contains('<!--')
         ? node.text.replaceAll(_htmlComment, '')
         : node.text;
-    return TextSpan(text: _unescape(text));
+    final text = _unescape(raw);
+    final codeHook = options.code;
+    if (codeHook == null || !text.contains('.') || !text.contains('/')) {
+      return TextSpan(text: text);
+    }
+    final matches = _bareFilePath.allMatches(text).toList();
+    if (matches.isEmpty) return TextSpan(text: text);
+    final spans = <InlineSpan>[];
+    var cursor = 0;
+    for (final match in matches) {
+      if (match.start > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, match.start)));
+      }
+      final hit = match.group(1)!;
+      final recognizer = codeHook(hit);
+      if (recognizer != null) {
+        spans.add(
+          TextSpan(
+            text: hit,
+            style: TextStyle(
+              color: _fileColor(options),
+              decoration: TextDecoration.underline,
+              decorationColor: _fileColor(options).withValues(alpha: .4),
+            ),
+            recognizer: recognizer,
+            mouseCursor: SystemMouseCursors.click,
+          ),
+        );
+      } else {
+        spans.add(TextSpan(text: hit));
+      }
+      cursor = match.end;
+    }
+    if (cursor < text.length) {
+      spans.add(TextSpan(text: text.substring(cursor)));
+    }
+    return TextSpan(children: spans);
   }
   if (node is! md.Element) return const TextSpan();
   final children = node.children ?? const <md.Node>[];

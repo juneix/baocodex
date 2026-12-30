@@ -157,9 +157,9 @@ extension _Choices on _ChatPageState {
   }
 
   Future<void> _modelSettings(String session, bool Function() isCurrent) =>
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
+      showBottomSheetSurface<void>(
+        context,
+        size: SheetSize.large,
         requestFocus: false,
         builder: (_) => ModelSettingsSheet(
           state: widget.state,

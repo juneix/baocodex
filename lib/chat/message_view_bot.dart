@@ -96,7 +96,7 @@ extension _BotMessage on MessageView {
           ),
           if (sticker == null && text.trim().isNotEmpty && onQuote != null)
             ListTile(
-              leading: const Icon(Icons.format_quote_outlined, size: 20),
+              leading: const LucideIcon('message-square-quote', size: 20),
               title: Text(state.tr('引用', 'Quote')),
               onTap: () {
                 Navigator.pop(sheetContext);
@@ -105,7 +105,7 @@ extension _BotMessage on MessageView {
             ),
           if (sticker == null && text.trim().isNotEmpty)
             ListTile(
-              leading: const LucideIcon('forward', size: 20),
+              leading: const LucideIcon('send', size: 20),
               title: Text(state.tr('转发', 'Forward')),
               onTap: () {
                 Navigator.pop(sheetContext);
@@ -120,7 +120,7 @@ extension _BotMessage on MessageView {
             ),
           if (sticker == null && text.trim().isNotEmpty && bot != null)
             ListTile(
-              leading: const LucideIcon('bell-ring', size: 20),
+              leading: const LucideIcon('speech', size: 20),
               title: Text(state.tr('朗读', 'Read aloud')),
               onTap: () {
                 Navigator.pop(sheetContext);

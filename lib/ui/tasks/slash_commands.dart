@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/lucide_icon.dart';
+
 import '../../theme/app_theme.dart';
 
 enum SlashKind { builtin, skill, command }
@@ -166,10 +168,10 @@ class SlashCommandMenu extends StatelessWidget {
   /// 项目自己的命令后面那个小标签的字。
   final String projectLabel;
 
-  static IconData iconOf(SlashKind kind) => switch (kind) {
-    SlashKind.builtin => Icons.keyboard_command_key_rounded,
-    SlashKind.skill => Icons.auto_awesome_outlined,
-    SlashKind.command => Icons.description_outlined,
+  static String iconOf(SlashKind kind) => switch (kind) {
+    SlashKind.builtin => 'command',
+    SlashKind.skill => 'sparkles',
+    SlashKind.command => 'file-text',
   };
 
   @override
@@ -200,7 +202,7 @@ class SlashCommandMenu extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(iconOf(command.kind), size: 16, color: muted),
+                    LucideIcon(iconOf(command.kind), size: 16, color: muted),
                     const SizedBox(width: 10),
                     Text(
                       '/${command.name}',

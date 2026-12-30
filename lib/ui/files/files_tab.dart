@@ -17,6 +17,7 @@ import '../conversations/conversation_filters.dart'
 import '../conversations/project_actions.dart';
 import '../devices/device_menu.dart';
 import '../widgets/lucide_icon.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/mobile_widgets.dart';
 import '../widgets/bottom_sheet_panel.dart';
 import '../widgets/dropdown_panel.dart';
@@ -54,7 +55,7 @@ class _FilesTabState extends State<FilesTab> {
                   '连接电脑以浏览项目文件',
                   'Connect a desktop to browse project files',
                 ),
-                icon: Icons.folder_outlined,
+                lucideIcon: 'folder',
               )
             : ListView(children: _desktop(context, desktop)),
       );
@@ -174,18 +175,7 @@ class _FilesPageState extends State<FilesPage> {
         file: picked,
       );
       if (!mounted) return;
-      if (widget.picking) {
-        Navigator.pop(context, path);
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.state.tr('已上传 $path', 'Uploaded $path'),
-            ),
-          ),
-        );
-        setState(_load);
-      }
+      Navigator.pop(context, path);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -243,34 +233,46 @@ class _FilesPageState extends State<FilesPage> {
 
   Widget _viewSwitch() {
     final state = widget.state;
-    return Container(
-      key: const ValueKey('file-view-switch'),
-      padding: const EdgeInsets.all(3),
-      margin: const EdgeInsets.symmetric(vertical: 5),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(MobileSizes.radius),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final grid in [false, true])
-            Container(
-              key: ValueKey(grid ? 'file-grid-option' : 'file-list-option'),
-              decoration: BoxDecoration(
-                color: _grid == grid ? segmentThumbColor(context) : Colors.transparent,
-                borderRadius: BorderRadius.circular(9),
+    final pillRadius = BorderRadius.circular(MobileSizes.iconButton / 2);
+    return LiquidGlassSurface(
+      borderRadius: pillRadius,
+      child: Container(
+        key: const ValueKey('file-view-switch'),
+        height: MobileSizes.iconButton,
+        padding: const EdgeInsets.all(2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final grid in [false, true])
+              Container(
+                key: ValueKey(grid ? 'file-grid-option' : 'file-list-option'),
+                width: MobileSizes.capsuleButton,
+                height: MobileSizes.capsuleButton,
+                decoration: BoxDecoration(
+                  color: _grid == grid
+                      ? segmentThumbColor(context)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(
+                    MobileSizes.capsuleButton / 2,
+                  ),
+                ),
+                child: IconButton(
+                  isSelected: _grid == grid,
+                  tooltip: grid
+                      ? state.tr('网格视图', 'Grid view')
+                      : state.tr('列表视图', 'List view'),
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size.square(MobileSizes.capsuleButton),
+                    maximumSize: const Size.square(MobileSizes.capsuleButton),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: EdgeInsets.zero,
+                  ),
+                  onPressed: () => setState(() => _grid = grid),
+                  icon: LucideIcon(grid ? 'layout-grid' : 'list', size: 16),
+                ),
               ),
-              child: IconButton(
-                isSelected: _grid == grid,
-                tooltip: grid
-                    ? state.tr('网格视图', 'Grid view')
-                    : state.tr('列表视图', 'List view'),
-                onPressed: () => setState(() => _grid = grid),
-                icon: LucideIcon(grid ? 'layout-grid' : 'list', size: 20),
-              ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -281,21 +283,59 @@ class _FilesPageState extends State<FilesPage> {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: widget.onClosePanel == null,
-        leadingWidth: widget.prefix.isEmpty ? null : 104,
+        leadingWidth: widget.prefix.isEmpty ? null : 88,
         leading: widget.prefix.isEmpty
             ? null
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  BackButton(onPressed: () => Navigator.maybePop(context)),
-                  IconButton(
-                    tooltip: state.tr('关闭', 'Close'),
-                    padding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                    icon: const LucideIcon('x', size: 20),
-                    onPressed: widget.onClosePanel ?? _closeBrowser,
+            : Padding(
+                padding: const EdgeInsets.only(left: 16),
+                child: Center(
+                  child: LiquidGlassSurface(
+                    borderRadius: BorderRadius.circular(
+                      MobileSizes.iconButton / 2,
+                    ),
+                    child: SizedBox(
+                      height: MobileSizes.iconButton,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: state.tr('返回', 'Back'),
+                              style: IconButton.styleFrom(
+                                minimumSize: const Size.square(
+                                  MobileSizes.capsuleButton,
+                                ),
+                                maximumSize: const Size.square(
+                                  MobileSizes.capsuleButton,
+                                ),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                padding: EdgeInsets.zero,
+                              ),
+                              icon: const LucideIcon('arrow-left', size: 18),
+                              onPressed: () => Navigator.maybePop(context),
+                            ),
+                            IconButton(
+                              tooltip: state.tr('关闭', 'Close'),
+                              style: IconButton.styleFrom(
+                                minimumSize: const Size.square(
+                                  MobileSizes.capsuleButton,
+                                ),
+                                maximumSize: const Size.square(
+                                  MobileSizes.capsuleButton,
+                                ),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                padding: EdgeInsets.zero,
+                              ),
+                              icon: const LucideIcon('x', size: 18),
+                              onPressed: widget.onClosePanel ?? _closeBrowser,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                ],
+                ),
               ),
         title: Text(
           widget.picking && widget.prefix.isEmpty
@@ -305,34 +345,46 @@ class _FilesPageState extends State<FilesPage> {
               : widget.prefix.split('/').where((part) => part.isNotEmpty).last,
         ),
         actions: [
-          _viewSwitch(),
-          if (widget.onClosePanel != null && widget.prefix.isEmpty)
-            IconButton(
-              tooltip: state.tr('收起文件面板', 'Close files panel'),
-              icon: const LucideIcon('x', size: 20),
-              onPressed: widget.onClosePanel,
+          Center(child: _viewSwitch()),
+          if (widget.onClosePanel != null && widget.prefix.isEmpty) ...[
+            const SizedBox(width: 8),
+            Center(
+              child: SizedBox.square(
+                dimension: MobileSizes.iconButton,
+                child: LiquidGlassSurface(
+                  child: IconButton(
+                    tooltip: state.tr('收起文件面板', 'Close files panel'),
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size.square(MobileSizes.iconButton),
+                      maximumSize: const Size.square(MobileSizes.iconButton),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: EdgeInsets.zero,
+                    ),
+                    icon: const LucideIcon('x', size: 18),
+                    onPressed: widget.onClosePanel,
+                  ),
+                ),
+              ),
             ),
+            const SizedBox(width: 16),
+          ] else
+            const SizedBox(width: 16),
         ],
       ),
       body: Column(
         children: [
           SearchCapsule(
             state: state,
-            hint: state.tr('转到文件', 'Go to file'),
+            hint: state.tr('搜索文件', 'Search files'),
             onChanged: (text) => setState(() => _query = text),
           ),
-          if (_query.isEmpty)
+          if (_query.isEmpty && widget.picking)
             ListTile(
               dense: true,
-              leading: const LucideIcon('circle-arrow-up', size: 20),
-              title: Text(state.tr('从手机选择文件', 'Choose file from phone')),
-              subtitle: Text(
-                widget.picking
-                    ? state.tr('上传并引用到输入框', 'Upload and mention in input')
-                    : state.tr('上传到当前项目', 'Upload to current project'),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).hintColor,
-                    ),
+              leading: const LucideIcon('file-up', size: 20),
+              title: Text(
+                state.tr('临时上传手机文件', 'Upload file from phone'),
+                style: MobileTheme.hintStyleOf(context),
               ),
               trailing: _uploading
                   ? const SizedBox.square(
@@ -539,7 +591,7 @@ class _FilesPageState extends State<FilesPage> {
                       child: entries.isEmpty
                           ? EmptyPanel(
                               state.tr('没有文件', 'No files'),
-                              icon: Icons.folder_open_outlined,
+                              lucideIcon: 'folder-open',
                             )
                           : listingView,
                     ),
@@ -763,7 +815,7 @@ class _FileViewerPageState extends State<FileViewerPage> {
     final size = _fontSize ?? MobileTheme.codeFontSizeOf(context);
     MenuPanelItem<_FileAction> item(
       _FileAction action,
-      IconData icon,
+      String icon,
       String label, {
       Widget? trailing,
       bool selected = false,
@@ -771,7 +823,7 @@ class _FileViewerPageState extends State<FileViewerPage> {
     }) => MenuPanelItem(
       action,
       label,
-      leading: Icon(icon, size: 22),
+      leading: LucideIcon(icon, size: 22),
       trailing: trailing,
       selected: selected,
       enabled: enabled,
@@ -780,43 +832,43 @@ class _FileViewerPageState extends State<FileViewerPage> {
       if (source)
         item(
           _FileAction.wrap,
-          Icons.wrap_text,
+          'wrap-text',
           state.tr('自动换行', 'Word wrap'),
           selected: _wrap,
         ),
       if (text != null)
-        item(_FileAction.jump, Icons.numbers, state.tr('跳到行', 'Go to line')),
+        item(_FileAction.jump, 'hash', state.tr('跳到行', 'Go to line')),
       if (source) ...[
         item(
           _FileAction.larger,
-          Icons.zoom_in,
+          'zoom-in',
           state.tr('放大字号', 'Increase font size'),
           trailing: Text(size.toStringAsFixed(0)),
           enabled: size < 24,
         ),
         item(
           _FileAction.smaller,
-          Icons.zoom_out,
+          'zoom-out',
           state.tr('缩小字号', 'Decrease font size'),
           enabled: size > 10,
         ),
       ],
       item(
         _FileAction.openWith,
-        Icons.open_in_new,
+        'external-link',
         state.tr('用其他应用打开', 'Open with another app'),
         enabled: !_downloading && state.isOnline(widget.project.desktopId),
       ),
-      item(_FileAction.copyPath, Icons.link, state.tr('复制路径', 'Copy path')),
+      item(_FileAction.copyPath, 'link', state.tr('复制路径', 'Copy path')),
       if (text != null)
         item(
           _FileAction.copyContent,
-          Icons.copy,
+          'copy',
           state.tr('复制内容', 'Copy contents'),
         ),
       item(
         _FileAction.download,
-        Icons.download_outlined,
+        'download',
         state.tr('下载文件', 'Download file'),
         enabled: !_downloading && state.isOnline(widget.project.desktopId),
       ),
@@ -940,7 +992,7 @@ class _FileViewerPageState extends State<FileViewerPage> {
               if (readable)
                 IconButton(
                   tooltip: state.tr('搜索文件内容', 'Search file contents'),
-                  icon: const Icon(Icons.search),
+                  icon: const LucideIcon('search', size: 20),
                   onPressed: () => setState(() {
                     _searching = true;
                     _mode = _FileMode.source;
@@ -949,7 +1001,7 @@ class _FileViewerPageState extends State<FileViewerPage> {
               else
                 IconButton(
                   tooltip: state.tr('下载文件', 'Download file'),
-                  icon: const Icon(Icons.download_outlined, size: 20),
+                  icon: const LucideIcon('download', size: 20),
                   onPressed:
                       _downloading || !state.isOnline(widget.project.desktopId)
                       ? null
@@ -958,7 +1010,7 @@ class _FileViewerPageState extends State<FileViewerPage> {
               Builder(
                 builder: (anchor) => IconButton(
                   tooltip: state.tr('更多文件操作', 'More file actions'),
-                  icon: const Icon(Icons.more_horiz),
+                  icon: const LucideIcon('ellipsis', size: 20),
                   onPressed: () => _more(anchor, readable ? data : null),
                 ),
               ),
@@ -986,13 +1038,13 @@ class _FileViewerPageState extends State<FileViewerPage> {
           '文件过大，无法在手机读取。',
           'This file is too large to read on the phone.',
         ),
-        icon: Icons.insert_drive_file_outlined,
+        lucideIcon: 'file',
       );
     }
     if (data['binary'] == true) {
       return EmptyPanel(
         state.tr('无法预览二进制文件', 'Binary file preview is not available'),
-        icon: Icons.insert_drive_file_outlined,
+        lucideIcon: 'file',
       );
     }
     if (_image && data['data'] is String) {
@@ -1022,7 +1074,7 @@ class _FileViewerPageState extends State<FileViewerPage> {
               heroTag: 'save-image',
               onPressed: () =>
                   saveImageToGallery(context, bytes, album: 'BaoCodeX'),
-              icon: const Icon(Icons.save_alt),
+              icon: const LucideIcon('save', size: 20),
               label: Text(state.tr('保存到相册', 'Save to gallery')),
             ),
           ),
@@ -1092,19 +1144,19 @@ class _FileViewerPageState extends State<FileViewerPage> {
                   onPressed: _matches.isEmpty
                       ? null
                       : () => _nextMatch(text, -1),
-                  icon: const Icon(Icons.keyboard_arrow_up),
+                  icon: const LucideIcon('chevron-up', size: 20),
                 ),
                 IconButton(
                   tooltip: state.tr('下一个匹配', 'Next match'),
                   onPressed: _matches.isEmpty
                       ? null
                       : () => _nextMatch(text, 1),
-                  icon: const Icon(Icons.keyboard_arrow_down),
+                  icon: const LucideIcon('chevron-down', size: 20),
                 ),
                 IconButton(
                   tooltip: state.tr('关闭搜索', 'Close search'),
                   onPressed: _closeSearch,
-                  icon: const Icon(Icons.close),
+                  icon: const LucideIcon('x', size: 20),
                 ),
               ],
             ),
@@ -1186,8 +1238,8 @@ class _FileViewerPageState extends State<FileViewerPage> {
             ),
             child: Row(
               children: [
-                Icon(
-                  Icons.lock_outline,
+                LucideIcon(
+                  'lock',
                   size: 16,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),

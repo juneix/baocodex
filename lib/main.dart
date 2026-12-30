@@ -9,10 +9,9 @@ import 'chat/widgets/pixel_loader.dart';
 import 'link/link_store.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
-import 'ui/files/local_file_preview.dart';
 import 'ui/home_shell.dart';
+import 'ui/tasks/message_forward.dart';
 import 'ui/widgets/lucide_icon.dart';
-import 'ui/widgets/mobile_widgets.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,7 +38,7 @@ void main() {
       'chevron-down',
       'pin',
       'user-plus',
-      'images',
+      'image',
       'camera',
       'at-sign',
       'monitor-smartphone',
@@ -101,16 +100,14 @@ class _MobileAppState extends State<MobileApp> with WidgetsBindingObserver {
     if (name is! String || text is! String) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _navigatorKey.currentState?.push(
-        MaterialPageRoute<void>(
-          builder: (routeContext) => tabletCenteredPage(
-            routeContext,
-            LocalFilePreviewPage(
-              state: widget.state,
-              name: name,
-              text: text,
-            ),
-          ),
+      final navContext = _navigatorKey.currentContext;
+      if (navContext == null) return;
+      unawaited(
+        showIncomingFileForwardSheet(
+          navContext,
+          widget.state,
+          name: name,
+          text: text,
         ),
       );
     });

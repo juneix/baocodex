@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1
+
+- Shares incoming files into a chosen conversation draft with a preview option.
+- Adds direct phone file upload to Bot chats and multi-select reply suggestions.
+- Makes plain project file paths tappable in AI replies.
+- Unifies bottom sheet framing, core icons, and liquid glass navigation buttons.
+
 ## 1.2.0
 
 - Improves tablet three-pane layout and centered page reading width.

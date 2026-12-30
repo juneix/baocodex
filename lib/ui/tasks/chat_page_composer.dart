@@ -695,7 +695,7 @@ extension _Composer on _ChatPageState {
                 color: Colors.black54,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.close, size: 12, color: Colors.white),
+              child: const LucideIcon('x', size: 12, color: Colors.white),
             ),
           ),
         ),
@@ -799,7 +799,40 @@ extension _Composer on _ChatPageState {
     );
   }
 
-  void _toggleEmoji() => _togglePanel(emoji: true);
+  Future<void> _pickAndUploadForBot() async {
+    if (_picking || widget.botId == null) return;
+    setState(() => _picking = true);
+    try {
+      final picked = await pickUploadFile(widget.state);
+      if (picked == null || !mounted) return;
+      final path = await uploadFile(
+        widget.state,
+        desktop: widget.desktopId,
+        bot: widget.botId,
+        file: picked,
+      );
+      if (!mounted) return;
+      final current = _composer.text;
+      final mention = '@$path ';
+      final next = current.isEmpty || current.endsWith(' ') || current.endsWith('\n')
+          ? '$current$mention'
+          : '$current $mention';
+      _composer.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+      _mentions.add(path);
+      _draftChanged();
+      _composerFocus.requestFocus();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(userMessage(widget.state, error))),
+      );
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
 
   /// 点当前面板的按钮回到键盘；另一个面板开着时直接切换。
   void _togglePanel({required bool emoji}) {
@@ -867,12 +900,28 @@ extension _Composer on _ChatPageState {
     return const [];
   }
 
+  String _formatSelectedSuggestions(List<String> selected) {
+    if (selected.isEmpty) return '';
+    if (selected.length == 1) return selected.single;
+    return [
+      for (var i = 0; i < selected.length; i++) '${i + 1}. ${selected[i]}',
+    ].join('\n');
+  }
+
   Widget _suggestionChips(SessionBuffer buffer) {
-    if (_composer.text.isNotEmpty || _images.isNotEmpty) {
+    final suggestions = _currentSuggestions(buffer);
+    if (suggestions.isEmpty || _images.isNotEmpty) {
+      if (_selectedSuggestions.isNotEmpty) _selectedSuggestions.clear();
       return const SizedBox.shrink();
     }
-    final suggestions = _currentSuggestions(buffer);
-    if (suggestions.isEmpty) return const SizedBox.shrink();
+    if (_composer.text.isEmpty && _selectedSuggestions.isNotEmpty) {
+      _selectedSuggestions.clear();
+    } else {
+      _selectedSuggestions.removeWhere((s) => !suggestions.contains(s));
+    }
+    if (_composer.text.isNotEmpty && _selectedSuggestions.isEmpty) {
+      return const SizedBox.shrink();
+    }
     final colors = Theme.of(context).colorScheme;
     return Container(
       alignment: Alignment.centerLeft,
@@ -883,36 +932,67 @@ extension _Composer on _ChatPageState {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final suggestion in suggestions)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ActionChip(
-                  label: Text(
-                    suggestion,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: MobileType.secondary,
-                      color: colors.primary,
+              Builder(
+                builder: (_) {
+                  final selected = _selectedSuggestions.contains(suggestion);
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ActionChip(
+                      avatar: selected
+                          ? LucideIcon(
+                              'check',
+                              size: 13,
+                              color: colors.onPrimary,
+                            )
+                          : null,
+                      label: Text(
+                        suggestion,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: MobileType.secondary,
+                          color: selected ? colors.onPrimary : colors.primary,
+                        ),
+                      ),
+                      backgroundColor: selected
+                          ? colors.primary
+                          : colors.primaryContainer.withValues(alpha: .35),
+                      side: BorderSide(
+                        color: selected
+                            ? colors.primary
+                            : colors.primary.withValues(alpha: .25),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 0,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          if (selected) {
+                            _selectedSuggestions.remove(suggestion);
+                          } else {
+                            _selectedSuggestions.add(suggestion);
+                          }
+                          final next = _formatSelectedSuggestions(
+                            _selectedSuggestions,
+                          );
+                          _composer.value = TextEditingValue(
+                            text: next,
+                            selection: TextSelection.collapsed(
+                              offset: next.length,
+                            ),
+                          );
+                        });
+                        _draftChanged();
+                        _composerFocus.requestFocus();
+                      },
                     ),
-                  ),
-                  backgroundColor: colors.primaryContainer.withValues(alpha: .35),
-                  side: BorderSide(
-                    color: colors.primary.withValues(alpha: .25),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
-                  onPressed: () {
-                    _composer.text = suggestion;
-                    _composer.selection = TextSelection.collapsed(
-                      offset: suggestion.length,
-                    );
-                    _draftChanged();
-                    _composerFocus.requestFocus();
-                  },
-                ),
+                  );
+                },
               ),
           ],
         ),
@@ -946,8 +1026,8 @@ extension _Composer on _ChatPageState {
                     : '';
                 return Row(
                   children: [
-                    Icon(
-                      held ? Icons.pause_circle_outline : Icons.schedule,
+                    LucideIcon(
+                      held ? 'circle-pause' : 'clock',
                       size: 15,
                       color: held ? colors.tertiary : colors.primary,
                     ),
@@ -970,9 +1050,9 @@ extension _Composer on _ChatPageState {
                         visualDensity: VisualDensity.compact,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints.tightFor(width: 30, height: 30),
-                        icon: Icon(
-                          held ? Icons.play_arrow : Icons.pause,
-                          size: 16,
+                        icon: LucideIcon(
+                          held ? 'play' : 'pause',
+                          size: 15,
                         ),
                         onPressed: !_online
                             ? null
@@ -994,7 +1074,7 @@ extension _Composer on _ChatPageState {
                         visualDensity: VisualDensity.compact,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints.tightFor(width: 30, height: 30),
-                        icon: const Icon(Icons.arrow_upward, size: 16),
+                        icon: const LucideIcon('arrow-up', size: 15),
                         onPressed: !_online
                             ? null
                             : () => runUi(
@@ -1346,7 +1426,7 @@ extension _Composer on _ChatPageState {
       if (focus) _composerFocus.requestFocus();
     }
     final actions = <(String, String, String, VoidCallback?, bool)>[
-      ('album', 'images', tr('相册', 'Photos'), blocked ? null : _pickImages, true),
+      ('album', 'image', tr('相册', 'Photos'), blocked ? null : _pickImages, true),
       ('camera', 'camera', tr('拍照', 'Camera'),
           blocked ? null : () => _pickImages(source: ImageSource.camera), true),
       if (!bot) ...[
@@ -1356,7 +1436,8 @@ extension _Composer on _ChatPageState {
             blocked || _editIndex != null ? null : () => runUi(context, _openSlashMenu,
                 errorMessage: (error) => userMessage(widget.state, error)), false),
       ] else
-        ('emoji', 'smile', tr('表情', 'Emoji'), blocked ? null : _toggleEmoji, false),
+        ('upload-file', 'paperclip', tr('文件', 'Files'),
+            blocked ? null : _pickAndUploadForBot, false),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {

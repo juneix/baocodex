@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/bottom_sheet_panel.dart';
+import '../widgets/lucide_icon.dart';
 import '../widgets/mobile_widgets.dart';
 import 'conversation_filters.dart';
 
@@ -230,10 +231,8 @@ class _ProjectOption extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
                 children: [
-                  Icon(
-                    selected
-                        ? Icons.folder_open_outlined
-                        : Icons.folder_outlined,
+                  LucideIcon(
+                    selected ? 'folder-open' : 'folder',
                     size: 22,
                     color: scheme.onSurfaceVariant,
                   ),
@@ -276,8 +275,8 @@ class _ProjectOption extends StatelessWidget {
                     ),
                   if (selected) ...[
                     const SizedBox(width: 8),
-                    Icon(
-                      Icons.check_rounded,
+                    LucideIcon(
+                      'check',
                       size: 22,
                       color: theme.colorScheme.primary,
                     ),

@@ -7,6 +7,7 @@ import '../../chat/widgets/agent_step.dart';
 import '../../chat/message_view.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/lucide_icon.dart';
 import '../widgets/mobile_widgets.dart';
 import '../widgets/formats.dart';
 
@@ -52,7 +53,7 @@ class BotWorkFold extends StatelessWidget {
                 style: style,
               ),
               if (onOpen != null)
-                Icon(Icons.chevron_right, size: 16, color: style.color),
+                LucideIcon('chevron-right', size: 16, color: style.color),
             ],
           ),
         ),

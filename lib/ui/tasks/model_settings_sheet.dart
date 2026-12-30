@@ -251,18 +251,9 @@ class _ModelSettingsSheetState extends State<ModelSettingsSheet> {
             .toList() ??
         [];
     final groups = <String>{};
-    final media = MediaQuery.of(context);
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
-        child: SizedBox(
-          height:
-              (media.size.height -
-                  media.viewInsets.bottom -
-                  media.padding.top) *
-              .92,
-          child: Column(
-            children: [
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
                 child: Row(
@@ -276,7 +267,7 @@ class _ModelSettingsSheetState extends State<ModelSettingsSheet> {
                     IconButton(
                       tooltip: tr('关闭', 'Close'),
                       onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close),
+                      icon: const LucideIcon('x', size: 22),
                     ),
                   ],
                 ),
@@ -367,20 +358,22 @@ class _ModelSettingsSheetState extends State<ModelSettingsSheet> {
                                   ? Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Icon(
-                                          Icons.check,
+                                        LucideIcon(
+                                          'check',
+                                          size: 20,
                                           color: colors.primary,
                                         ),
                                         const SizedBox(width: 8),
-                                        Icon(
+                                        LucideIcon(
                                           _expandedModel == option.id
-                                              ? Icons.expand_more
-                                              : Icons.chevron_right,
+                                              ? 'chevron-down'
+                                              : 'chevron-right',
+                                          size: 18,
                                         ),
                                       ],
                                     )
                                   : option.caution
-                                  ? const Icon(Icons.warning_amber_rounded)
+                                  ? const LucideIcon('triangle-alert', size: 20)
                                   : null,
                               onTap: () {
                                 if (option.id == model?.selected) {
@@ -427,10 +420,7 @@ class _ModelSettingsSheetState extends State<ModelSettingsSheet> {
                   ],
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
+      ],
     );
   }
 

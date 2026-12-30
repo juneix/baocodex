@@ -293,13 +293,13 @@ class _BotProfileViewState extends State<_BotProfileView> {
               ),
             ],
           ),
-          _Note(_modeNote(state)),
+          _Note(_modeNote(state, chatOnly: chatOnly)),
           const SizedBox(height: 16),
           GroupCard(
             children: [
               SwitchListTile(
                 key: const ValueKey('bot-writes-first'),
-                secondary: const LucideIcon('bell-ring', size: 22),
+                secondary: const LucideIcon('send', size: 22),
                 title: Text(state.tr('可以主动找我', 'Can contact me first')),
                 value: bot.writesFirst,
                 onChanged: _saving
@@ -336,7 +336,7 @@ class _BotProfileViewState extends State<_BotProfileView> {
             children: [
               SettingsRow(
                 state.tr('角色音色', 'Character voice'),
-                icon: 'activity',
+                icon: 'audio-lines',
                 value: state
                         .botTtsConfig(widget.ref.desktopId, bot.id)
                         .voiceLabel ??
@@ -358,7 +358,7 @@ class _BotProfileViewState extends State<_BotProfileView> {
               ),
               SwitchListTile(
                 key: const ValueKey('bot-tts-autoread'),
-                secondary: const Icon(Icons.volume_up_outlined, size: 22),
+                secondary: const LucideIcon('speech', size: 22),
                 title: Text(state.tr('自动朗读回复', 'Auto-read replies')),
                 value: state
                     .botTtsConfig(widget.ref.desktopId, bot.id)
@@ -482,9 +482,9 @@ class _BotProfileViewState extends State<_BotProfileView> {
       await state.openSession(desktopId, session);
       try {
         if (!context.mounted) return;
-        await showModalBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
+        await showBottomSheetSurface<void>(
+          context,
+          size: SheetSize.large,
           builder: (_) => ModelSettingsSheet(
             state: state,
             desktopId: desktopId,
@@ -585,13 +585,13 @@ class _BotProfileViewState extends State<_BotProfileView> {
                           playState.phase == TtsPlaybackPhase.playing) {
                         return IconButton(
                           tooltip: state.tr('暂停', 'Pause'),
-                          icon: const Icon(Icons.pause_rounded, size: 20),
+                          icon: const LucideIcon('pause', size: 18),
                           onPressed: () => TtsSpeaker.stop(),
                         );
                       }
                       return IconButton(
                         tooltip: state.tr('试听', 'Preview'),
-                        icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                        icon: const LucideIcon('play', size: 18),
                         onPressed: () => TtsSpeaker.previewForState(
                           state,
                           state.tr(

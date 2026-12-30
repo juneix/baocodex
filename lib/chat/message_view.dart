@@ -134,7 +134,7 @@ class MessageView extends StatelessWidget {
                         snippets: [answer],
                       ),
                       child: LucideIcon(
-                        'forward',
+                        'send',
                         size: FooterIconButton.iconSize,
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
@@ -314,7 +314,7 @@ class MessageView extends StatelessWidget {
               state,
               ChatCodec.botImageUrl(value)!,
             ),
-            icon: const Icon(Icons.open_in_new),
+            icon: const LucideIcon('external-link', size: 18),
             label: Text(state.tr('打开外部图片', 'Open external image')),
           ),
         ],
@@ -439,11 +439,11 @@ class MessageView extends StatelessWidget {
         tileColor: Theme.of(context).colorScheme.surfaceContainerLow,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         horizontalTitleGap: 8,
-        leading: const Icon(Icons.chat_bubble_outline, size: 20),
+        leading: const LucideIcon('message-circle', size: 20),
         title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
         trailing: onOpenSession == null
             ? null
-            : const Icon(Icons.chevron_right),
+            : const LucideIcon('chevron-right', size: 18),
         onTap: onOpenSession == null ? null : () => onOpenSession!(text),
       );
     }
@@ -543,7 +543,7 @@ class MessageView extends StatelessWidget {
             ],
             if (value.text.trim().isNotEmpty)
               action(
-                'forward',
+                'send',
                 state.tr('转发', 'Forward'),
                 () {
                   final sessionTitle = state.sessions
@@ -704,7 +704,7 @@ class _ScheduledTaskRowState extends State<_ScheduledTaskRow> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
                 children: [
-                  Icon(Icons.schedule, size: 15, color: colors.onSurfaceVariant),
+                  LucideIcon('clock', size: 15, color: colors.onSurfaceVariant),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -728,10 +728,8 @@ class _ScheduledTaskRowState extends State<_ScheduledTaskRow> {
                   ],
                   if (widget.body.isNotEmpty) ...[
                     const SizedBox(width: 4),
-                    Icon(
-                      _expanded
-                          ? Icons.keyboard_arrow_up
-                          : Icons.keyboard_arrow_down,
+                    LucideIcon(
+                      _expanded ? 'chevron-up' : 'chevron-down',
                       size: 16,
                       color: colors.onSurfaceVariant,
                     ),
