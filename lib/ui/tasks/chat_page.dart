@@ -875,8 +875,10 @@ class _ChatPageState extends State<ChatPage> {
               ),
             ),
             Expanded(
-              child: ListView(
-                children: [
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                   SectionLabel(tr('快捷入口', 'Shortcuts')),
                   if (widget.projectId != null)
                     row(
@@ -957,6 +959,7 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                   ],
                 ],
+                ),
               ),
             ),
             if (!_online)
