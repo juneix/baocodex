@@ -10,28 +10,34 @@ import '../../chat/chat_clipboard.dart';
 import '../../chat/chat_markdown.dart';
 import '../../platform/file_export.dart';
 import '../../state/app_state.dart';
+import '../../state/upload_file.dart';
 import '../../theme/app_theme.dart';
 import '../files/local_file_preview.dart';
+import '../user_message.dart';
 import '../widgets/bottom_sheet_panel.dart';
 import '../widgets/lucide_icon.dart';
 import '../widgets/mobile_widgets.dart';
 import 'chat_page.dart';
 
-/// 接收其他应用分享/打开的文件：先弹出目标对话选择（右上角带 `view` 预览入口），
-/// 选好后填入目标输入框草稿而不直接发送。
+/// 接收其他应用分享/打开的文件（支持任意类型，上限 8 MiB）：
+/// 先弹出目标对话选择（可预览文本格式右上角带 `view` 入口），
+/// 选好后在线时直接临时上传到电脑并把 `@path` 填入输入框，离线文本则回退为代码块草稿。
 Future<void> showIncomingFileForwardSheet(
   BuildContext context,
   AppState state, {
   required String name,
-  required String text,
+  String? text,
+  Uint8List? bytes,
 }) async {
-  final body = text.trim();
-  if (body.isEmpty) return;
+  final hasText = text != null && text.trim().isNotEmpty;
+  final hasBytes = bytes != null && bytes.isNotEmpty;
+  if (!hasText && !hasBytes) return;
   final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
-  final previewable = RegExp(
-    r'^(md|markdown|mdown|mkd|txt|log|json|ya?ml|toml|xml|csv|html?|css|js|ts|jsx|tsx|dart|kt|java|py|go|rs|sh|sql|c|cpp|h)$',
-  ).hasMatch(ext);
-  final formatted = '【$name】\n```$ext\n$body\n```';
+  final previewable =
+      hasText &&
+      RegExp(
+        r'^(md|markdown|mdown|mkd|txt|log|json|ya?ml|toml|xml|csv|html?|css|js|ts|jsx|tsx|dart|kt|java|py|go|rs|sh|sql|c|cpp|h)$',
+      ).hasMatch(ext);
 
   final bots = state.bots.toList();
   final sessions = state.sessions.take(25).toList();
@@ -142,9 +148,47 @@ Future<void> showIncomingFileForwardSheet(
   if (draftKey == null) return;
 
   final existing = state.draft(target.desktopId, draftKey);
+  String? inserted;
+  if (hasBytes && state.isOnline(target.desktopId)) {
+    try {
+      final path = await uploadFile(
+        state,
+        desktop: target.desktopId,
+        project: sessionRef?.session.project,
+        bot: botRef?.bot.id,
+        file: UploadFile(name, bytes),
+      );
+      inserted = '@$path';
+    } on Object catch (error) {
+      if (hasText) {
+        inserted = '【$name】\n```$ext\n${text.trim()}\n```';
+      } else {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(userMessage(state, error))),
+          );
+        }
+        return;
+      }
+    }
+  } else if (hasText) {
+    inserted = '【$name】\n```$ext\n${text.trim()}\n```';
+  } else {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            state.tr('电脑离线，无法临时上传文件。', 'Desktop offline. Cannot upload file.'),
+          ),
+        ),
+      );
+    }
+    return;
+  }
+
   final nextDraft = existing.trim().isEmpty
-      ? '$formatted\n\n'
-      : '${existing.trimRight()}\n\n$formatted\n\n';
+      ? '$inserted '
+      : '${existing.trimRight()}\n\n$inserted ';
   await state.setDraft(target.desktopId, draftKey, nextDraft);
   if (!context.mounted) return;
 

@@ -53,7 +53,7 @@ class PlatformBridge(
     private val liveActions = EventChannel(messenger, "local.baocode.mobile/live_actions")
     private val incomingFiles = EventChannel(messenger, "local.baocode.mobile/incoming_files")
     private var incomingSink: EventChannel.EventSink? = null
-    private var pendingIncomingFile: Map<String, String>? = null
+    private var pendingIncomingFile: Map<String, Any?>? = null
     private val main = Handler(Looper.getMainLooper())
     private val storageWorker = Executors.newSingleThreadExecutor()
     private val storageResults = mutableSetOf<MethodChannel.Result>()
@@ -552,7 +552,7 @@ class PlatformBridge(
         }
     }
 
-    private fun readIncomingFile(intent: Intent): Map<String, String>? {
+    private fun readIncomingFile(intent: Intent): Map<String, Any?>? {
         val action = intent.action ?: return null
         if (action == Intent.ACTION_SEND) {
             @Suppress("DEPRECATION")
@@ -561,36 +561,53 @@ class PlatformBridge(
             } else {
                 intent.getParcelableExtra(Intent.EXTRA_STREAM)
             }
-            if (stream != null) return readUriText(stream)
+            if (stream != null) return readUriPayload(stream)
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
             if (!sharedText.isNullOrEmpty()) {
-                return mapOf("name" to "shared.md", "text" to sharedText)
+                return mapOf(
+                    "name" to "shared.md",
+                    "mime" to "text/plain",
+                    "bytes" to sharedText.toByteArray(Charsets.UTF_8),
+                    "text" to sharedText,
+                )
             }
             return null
         }
         if (action == Intent.ACTION_VIEW) {
             val uri = intent.data ?: return null
-            return readUriText(uri)
+            return readUriPayload(uri)
         }
         return null
     }
 
-    private fun readUriText(uri: Uri): Map<String, String>? {
+    private fun readUriPayload(uri: Uri): Map<String, Any?>? {
         return try {
-            val name = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null } ?: "document.md"
+            val name = queryDisplayName(uri)
+                ?: uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null }
+                ?: "file"
+            val mime = activity.contentResolver.getType(uri) ?: mimeTypeForName(name)
             val bytes = activity.contentResolver.openInputStream(uri)?.use { input ->
                 val out = java.io.ByteArrayOutputStream()
                 val buf = ByteArray(16 * 1024)
                 var total = 0
-                while (total < MAX_INCOMING_BYTES) {
-                    val read = input.read(buf, 0, minOf(buf.size, MAX_INCOMING_BYTES - total))
+                while (total < MAX_EXPORT_BYTES) {
+                    val read = input.read(buf, 0, minOf(buf.size, MAX_EXPORT_BYTES - total))
                     if (read <= 0) break
                     out.write(buf, 0, read)
                     total += read
                 }
                 out.toByteArray()
             } ?: return null
-            mapOf("name" to name, "text" to bytes.toString(Charsets.UTF_8))
+            val isText = mime.startsWith("text/") ||
+                mime == "application/json" ||
+                mime == "application/xml" ||
+                TEXT_EXTENSIONS.contains(name.substringAfterLast('.', "").lowercase())
+            val text = if (isText && bytes.size <= MAX_PREVIEW_TEXT_BYTES) {
+                bytes.toString(Charsets.UTF_8)
+            } else {
+                null
+            }
+            mapOf("name" to name, "mime" to mime, "bytes" to bytes, "text" to text)
         } catch (_: Exception) {
             null
         }
@@ -697,7 +714,13 @@ class PlatformBridge(
         const val NOTIFICATION_PERMISSION = 47121
         const val SAVE_DOCUMENT = 47122
         const val MAX_EXPORT_BYTES = 8 * 1024 * 1024
-        const val MAX_INCOMING_BYTES = 5 * 1024 * 1024
+        const val MAX_PREVIEW_TEXT_BYTES = 512 * 1024
+        val TEXT_EXTENSIONS = setOf(
+            "md", "markdown", "mdown", "mkd", "txt", "log", "json", "yaml",
+            "yml", "toml", "xml", "csv", "html", "htm", "css", "js", "ts",
+            "jsx", "tsx", "dart", "kt", "java", "py", "go", "rs", "sh", "sql",
+            "c", "cpp", "h",
+        )
         const val NOTIFICATION_CHANNEL = "baocode.mobile.local"
         const val NOTIFICATION_CHANNEL_NAME = "BaoCodeX"
     }

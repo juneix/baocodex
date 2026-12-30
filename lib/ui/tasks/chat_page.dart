@@ -199,7 +199,7 @@ class _ChatPageState extends State<ChatPage> {
   bool _addOpen = false, _actionsOpen = false;
   double _navigationDrag = 0;
   // 打开的是表情面板，不是加号面板；只有 Bot 有。
-  bool _emojiPanel = false;
+  final bool _emojiPanel = false;
   bool get _pinned => widget.state.sessions.any(
     (ref) =>
         ref.desktopId == widget.desktopId &&

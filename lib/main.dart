@@ -96,8 +96,15 @@ class _MobileAppState extends State<MobileApp> with WidgetsBindingObserver {
   void _handleIncomingFile(Object? payload) {
     if (payload is! Map) return;
     final name = payload['name'];
-    final text = payload['text'];
-    if (name is! String || text is! String) return;
+    if (name is! String || name.isEmpty) return;
+    final text = payload['text'] is String ? payload['text'] as String : null;
+    final bytes = payload['bytes'] is Uint8List
+        ? payload['bytes'] as Uint8List
+        : null;
+    if ((text == null || text.trim().isEmpty) &&
+        (bytes == null || bytes.isEmpty)) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final navContext = _navigatorKey.currentContext;
@@ -108,6 +115,7 @@ class _MobileAppState extends State<MobileApp> with WidgetsBindingObserver {
           widget.state,
           name: name,
           text: text,
+          bytes: bytes,
         ),
       );
     });
