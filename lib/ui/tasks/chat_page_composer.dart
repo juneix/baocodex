@@ -834,22 +834,6 @@ extension _Composer on _ChatPageState {
     }
   }
 
-  /// 点当前面板的按钮回到键盘；另一个面板开着时直接切换。
-  void _togglePanel({required bool emoji}) {
-    if (_addOpen && _emojiPanel == emoji) {
-      _addToKeyboard();
-      _composerFocus.requestFocus();
-    } else {
-      _composerFocus.unfocus();
-      _reserveTimer?.cancel();
-      setState(() {
-        _addOpen = true;
-        _emojiPanel = emoji;
-        _reserve = 0;
-      });
-    }
-  }
-
   void _insertEmoji(String emoji) {
     final value = _composer.value;
     final at = value.selection.isValid

@@ -838,7 +838,7 @@ InlineSpan _inline(md.Node node, MarkdownOptions options) {
             style: TextStyle(
               color: _fileColor(options),
               decoration: TextDecoration.underline,
-              decorationColor: _fileColor(options).withValues(alpha: .4),
+              decorationColor: _fileColor(options)?.withValues(alpha: .4),
             ),
             recognizer: recognizer,
             mouseCursor: SystemMouseCursors.click,
