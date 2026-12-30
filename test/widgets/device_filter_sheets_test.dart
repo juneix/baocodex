@@ -249,10 +249,11 @@ void main() {
         .where((call) => call == 'discoveryRefresh')
         .length;
     discoveryPending = Completer<void>();
-    await tester.tap(find.text('重新检测'));
+    final refresh = find.byTooltip('刷新局域网电脑');
+    await tester.tap(refresh);
     await tester.pump();
-    expect(find.text('检测中…'), findsOneWidget);
-    await tester.tap(find.text('检测中…'));
+    expect(find.text('正在检测附近的电脑…'), findsOneWidget);
+    await tester.tap(refresh);
     await tester.pump();
     expect(
       discoveryCalls.where((call) => call == 'discoveryRefresh').length,
@@ -263,10 +264,10 @@ void main() {
     discoveryPending!.complete();
     await tester.pump(const Duration(milliseconds: 300));
     // 原生刷新立即返回时，检测状态也至少停留片刻，不会一闪而过。
-    expect(find.text('检测中…'), findsOneWidget);
+    expect(find.text('正在检测附近的电脑…'), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
-    expect(find.text('重新检测'), findsOneWidget);
+    expect(refresh, findsOneWidget);
     expect(find.text('已检测，未发现其他电脑'), findsOneWidget);
     await tester.tapAt(const Offset(2, 2));
     await tester.pumpAndSettle();
@@ -274,13 +275,14 @@ void main() {
 
   testWidgets('重新检测失败明确显示错误并保留重试入口', (tester) async {
     await openDevices(tester);
+    final refresh = find.byTooltip('刷新局域网电脑');
     discoveryFails = true;
-    await tester.tap(find.text('重新检测'));
+    await tester.tap(refresh);
     await tester.pumpAndSettle();
     expect(find.textContaining('局域网发现不可用'), findsOneWidget);
-    expect(find.text('重新检测'), findsOneWidget);
+    expect(refresh, findsOneWidget);
     discoveryFails = false;
-    await tester.tap(find.text('重新检测'));
+    await tester.tap(refresh);
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(find.textContaining('局域网发现不可用'), findsNothing);

@@ -90,7 +90,7 @@ void main() {
     // 权限弹层只列选项，不再另加标题。
     expect(find.byKey(const ValueKey('dropdown-panel')), findsOneWidget);
     // 选完全访问不再弹确认框，直接切换。
-    await tester.tap(find.widgetWithText(ListTile, '完全访问'));
+    await tester.tap(find.widgetWithText(InkWell, '完全访问'));
     await tester.pumpAndSettle();
     expect(find.text('开启完全访问'), findsNothing);
     expect(state.calls.single.$2, {
