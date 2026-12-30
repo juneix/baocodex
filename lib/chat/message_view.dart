@@ -113,9 +113,10 @@ class MessageView extends StatelessWidget {
                         state,
                         text: answer,
                         title: sessionTitle,
+                        desktopId: desktopId,
                       ),
                       child: LucideIcon(
-                        'image',
+                        'image-down',
                         size: FooterIconButton.iconSize,
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
@@ -130,8 +131,8 @@ class MessageView extends StatelessWidget {
                         sourceTitle: sessionTitle ?? '',
                         snippets: [answer],
                       ),
-                      child: Icon(
-                        Icons.forward_outlined,
+                      child: LucideIcon(
+                        'forward',
                         size: FooterIconButton.iconSize,
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),

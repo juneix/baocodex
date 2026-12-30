@@ -102,7 +102,8 @@ class _TaskPageState extends State<TaskPage> with WidgetsBindingObserver {
   bool get _canStop =>
       !_stopping &&
       widget.state.isOnline(widget.desktopId) &&
-      _task.status == 'running';
+      _task.status == 'running' &&
+      _task.stoppable;
 
   Future<void> _stop() async {
     if (!_canStop) return;

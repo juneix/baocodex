@@ -1066,25 +1066,37 @@ extension _Composer on _ChatPageState {
       );
       if (!mounted || _polishId != id) return;
       final polished = result is Map ? result['text'] as String? : null;
-      if (polished != null && polished.trim().isNotEmpty) {
-        _composer.text = polished.trim();
-        _composer.selection = TextSelection.collapsed(
-          offset: _composer.text.length,
-        );
-        _draftChanged();
-      }
-    } on LinkRemoteException catch (error) {
-      if (mounted && error.code == 'unknown') {
+      final next = polished?.trim();
+      if (next != null && next.isNotEmpty) {
+        if (next == text) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(tr('润色结果与原文相同。', 'Prompt unchanged.')),
+            ),
+          );
+        } else {
+          _composer.text = next;
+          _composer.selection = TextSelection.collapsed(offset: next.length);
+          _draftChanged();
+        }
+      } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              tr('此电脑暂不支持提示词润色。', 'Prompt polishing is not supported on this desktop.'),
-            ),
+            content: Text(tr('润色未返回有效内容。', 'Polish returned empty text.')),
           ),
         );
       }
-    } on Object {
-      /* 忽略取消或断线。 */
+    } on LinkRemoteException catch (error) {
+      if (!mounted || error.code == 'cancelled') return;
+      final msg = error.code == 'unknown'
+          ? tr('此电脑暂不支持提示词润色。', 'Prompt polishing is not supported on this desktop.')
+          : userMessage(widget.state, error);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } on Object catch (error) {
+      if (!mounted || _polishId != id) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(userMessage(widget.state, error))),
+      );
     } finally {
       if (mounted && _polishId == id) {
         setState(() {

@@ -28,7 +28,7 @@ Future<T?> showBottomSheetSurface<T>(
   requestFocus: requestFocus,
   showDragHandle: false,
   backgroundColor: Colors.transparent,
-  barrierColor: Colors.black.withValues(alpha: .32),
+  barrierColor: Colors.black.withValues(alpha: .18),
   elevation: 0,
   constraints: const BoxConstraints(maxWidth: 640),
   builder: (context) => LayoutBuilder(
@@ -50,7 +50,7 @@ Future<T?> showBottomSheetSurface<T>(
             ),
             child: LiquidGlassSurface(
               borderRadius: BorderRadius.circular(24),
-              blurSigma: 22,
+              blurSigma: 18,
               child: Material(
                 color: Colors.transparent,
                 surfaceTintColor: Colors.transparent,

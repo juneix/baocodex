@@ -32,7 +32,8 @@ Future<void> showQuotaSheet(
     return;
   }
   final controller = QuotaController(state, desktopId, effectiveSession);
-  controller.load();
+  // 有缓存时直接展示上次结果，只有用户点击「刷新额度数据」才重新请求。
+  if (!controller.hasCache) controller.load();
   try {
     await showBottomSheetPanel<void>(
       context,

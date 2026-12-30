@@ -3,8 +3,10 @@ import 'dart:ui' as ui;
 import 'package:bao_link/bao_link.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:gal/gal.dart';
 
+import '../../chat/chat_markdown.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/bottom_sheet_panel.dart';
@@ -116,12 +118,13 @@ Future<void> showForwardSheet(
   }
 }
 
-/// 将回复正文渲染成图片卡片并保存到手机相册（复用已有 `gal` 依赖）。
+/// 将回复正文渲染成简洁的 Markdown 图片卡片并保存到手机相册。
 Future<void> saveReplyAsImage(
   BuildContext context,
   AppState state, {
   required String text,
   String? title,
+  String desktopId = '',
 }) async {
   final boundaryKey = GlobalKey();
   final saving = ValueNotifier<bool>(false);
@@ -130,117 +133,151 @@ Future<void> saveReplyAsImage(
     title: state.tr('复制为图片', 'Save as image'),
     closeLabel: state.tr('关闭', 'Close'),
     size: SheetSize.large,
-    builder: (sheetContext) => Column(
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: RepaintBoundary(
-              key: boundaryKey,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Theme.of(sheetContext).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: Theme.of(sheetContext).colorScheme.outlineVariant,
-                    width: .6,
+    builder: (sheetContext) {
+      final dark = Theme.of(sheetContext).brightness == Brightness.dark;
+      final paper = dark ? const Color(0xFF1E1D1B) : const Color(0xFFFAF6EE);
+      final ink = dark ? const Color(0xFFE6E2DC) : const Color(0xFF2E2A25);
+      final border = dark ? const Color(0xFF3E3B36) : const Color(0xFFDCD3C4);
+      final muted = dark ? const Color(0xFF9E9689) : const Color(0xFF9A8F7E);
+      return Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: RepaintBoundary(
+                key: boundaryKey,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+                  decoration: BoxDecoration(
+                    color: paper,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: border, width: .6),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (title != null && title.trim().isNotEmpty) ...[
+                        Text(
+                          title.trim(),
+                          style: Theme.of(sheetContext)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(
+                                color: ink,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                        const SizedBox(height: 10),
+                        Divider(height: 1, color: border.withValues(alpha: .7)),
+                        const SizedBox(height: 14),
+                      ],
+                      DefaultTextStyle.merge(
+                        style: TextStyle(color: ink, height: 1.6),
+                        child: ChatMarkdown(
+                          state: state,
+                          desktopId: desktopId,
+                          text: text.trim(),
+                          selectable: false,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: SvgPicture.asset(
+                              'assets/icons/baocodex.svg',
+                              width: 15,
+                              height: 15,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            state.tr('由 BaoCodeX 生成', 'Made with BaoCodeX'),
+                            style: MobileTheme.metaStyleOf(
+                              sheetContext,
+                              color: muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (title != null && title.trim().isNotEmpty) ...[
-                      Text(
-                        title.trim(),
-                        style: Theme.of(sheetContext).textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    Text(
-                      text.trim(),
-                      style: MobileTheme.messageStyleOf(sheetContext),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Text(
-                          'BaoCodeX',
-                          style: MobileTheme.metaStyleOf(sheetContext),
-                        ),
-                      ],
-                    ),
-                  ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: saving,
+              builder: (_, busy, _) => SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  icon: busy
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const LucideIcon('image-down', size: 18),
+                  label: Text(state.tr('保存到相册', 'Save to gallery')),
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          saving.value = true;
+                          try {
+                            final boundary =
+                                boundaryKey.currentContext?.findRenderObject()
+                                    as RenderRepaintBoundary?;
+                            if (boundary == null) return;
+                            final image = await boundary.toImage(
+                              pixelRatio: 2.5,
+                            );
+                            final bytes = await image.toByteData(
+                              format: ui.ImageByteFormat.png,
+                            );
+                            if (bytes == null) return;
+                            await Gal.putImageBytes(
+                              bytes.buffer.asUint8List(),
+                              name:
+                                  'baocodex_${DateTime.now().millisecondsSinceEpoch}',
+                            );
+                            if (sheetContext.mounted) {
+                              Navigator.pop(sheetContext);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    state.tr('已保存到相册', 'Saved to gallery'),
+                                  ),
+                                ),
+                              );
+                            }
+                          } on Object {
+                            if (sheetContext.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    state.tr(
+                                      '保存失败，请检查相册权限。',
+                                      'Save failed.',
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+                          } finally {
+                            saving.value = false;
+                          }
+                        },
                 ),
               ),
             ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-          child: ValueListenableBuilder<bool>(
-            valueListenable: saving,
-            builder: (_, busy, _) => SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                icon: busy
-                    ? const SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const LucideIcon('image', size: 18),
-                label: Text(state.tr('保存到相册', 'Save to gallery')),
-                onPressed: busy
-                    ? null
-                    : () async {
-                        saving.value = true;
-                        try {
-                          final boundary =
-                              boundaryKey.currentContext?.findRenderObject()
-                                  as RenderRepaintBoundary?;
-                          if (boundary == null) return;
-                          final image = await boundary.toImage(pixelRatio: 2.5);
-                          final bytes = await image.toByteData(
-                            format: ui.ImageByteFormat.png,
-                          );
-                          if (bytes == null) return;
-                          await Gal.putImageBytes(
-                            bytes.buffer.asUint8List(),
-                            name:
-                                'baocodex_${DateTime.now().millisecondsSinceEpoch}',
-                          );
-                          if (sheetContext.mounted) {
-                            Navigator.pop(sheetContext);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  state.tr('已保存到相册', 'Saved to gallery'),
-                                ),
-                              ),
-                            );
-                          }
-                        } on Object {
-                          if (sheetContext.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  state.tr('保存失败，请检查相册权限。', 'Save failed.'),
-                                ),
-                              ),
-                            );
-                          }
-                        } finally {
-                          saving.value = false;
-                        }
-                      },
-              ),
-            ),
-          ),
-        ),
-      ],
-    ),
+        ],
+      );
+    },
   );
   saving.dispose();
 }

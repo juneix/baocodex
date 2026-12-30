@@ -47,13 +47,13 @@ class LiquidGlassSurface extends StatelessWidget {
                 colors: dark
                     ? [
                         const Color(0xFF2C2C2E)
-                            .withValues(alpha: darkTint == true ? .84 : .64),
+                            .withValues(alpha: darkTint == true ? .84 : .56),
                         const Color(0xFF1C1C1E)
-                            .withValues(alpha: darkTint == true ? .78 : .54),
+                            .withValues(alpha: darkTint == true ? .78 : .44),
                       ]
                     : [
-                        Colors.white.withValues(alpha: .82),
-                        scheme.surfaceContainerLowest.withValues(alpha: .58),
+                        Colors.white.withValues(alpha: .72),
+                        scheme.surfaceContainerLowest.withValues(alpha: .46),
                       ],
               ),
               border: Border.all(

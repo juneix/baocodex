@@ -19,6 +19,9 @@ abstract final class LinkMethods {
   /// The phone unpairs itself.
   static const unpair = 'unpair';
 
+  /// `{}`: minimal liveness probe answered with `{"ok": true, "ts": <epochMs>}`.
+  static const ping = 'ping';
+
   /// `{}`: the [LinkState] now; [LinkEvents.state] follows each change.
   static const state = 'state';
 

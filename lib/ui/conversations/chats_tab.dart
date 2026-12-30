@@ -18,7 +18,6 @@ import '../../link/phone_link.dart' show DesktopLinkStatus;
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../tasks/chat_page.dart';
-import '../tasks/usage_sheet.dart';
 import '../bots/bots_tab.dart';
 import '../devices/device_menu.dart';
 import '../devices/devices_page.dart';
@@ -532,61 +531,6 @@ class _ChatsTabState extends State<ChatsTab> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                child: Material(
-                  color: Theme.of(context).colorScheme.surfaceContainerLowest,
-                  borderRadius: BorderRadius.circular(10),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: desktopId == null
-                        ? null
-                        : () {
-                            if (!wide) Navigator.pop(context);
-                            showQuotaSheet(
-                              context,
-                              state,
-                              desktopId: desktopId,
-                              sessionId: current?.session,
-                            );
-                          },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: Theme.of(context).colorScheme.outlineVariant,
-                          width: .6,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          const LucideIcon('zap', size: 15),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              state.tr('Antigravity 额度', 'Antigravity quota'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                          LucideIcon(
-                            'chevron-right',
-                            size: 14,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
@@ -693,23 +637,29 @@ class _ChatsTabState extends State<ChatsTab> {
                         onChanged: _clearFilters,
                       ),
                     ),
-                    LiquidGlassSurface(
-                      child: IconButton(
-                        key: const ValueKey('drawer-bots'),
-                        tooltip: state.tr('Bot 管理', 'Manage bots'),
-                        style: _softButton(context),
-                        icon: const LucideIcon('bot', size: 20),
-                        onPressed: () => _openDestination(BotsTab(state: state)),
+                    SizedBox.square(
+                      dimension: MobileSizes.iconButton,
+                      child: LiquidGlassSurface(
+                        child: IconButton(
+                          key: const ValueKey('drawer-bots'),
+                          tooltip: state.tr('Bot 管理', 'Manage bots'),
+                          style: _softButton(context),
+                          icon: const LucideIcon('bot', size: 20),
+                          onPressed: () => _openDestination(BotsTab(state: state)),
+                        ),
                       ),
                     ),
                     const SizedBox(width: MobileSpace.sm),
-                    LiquidGlassSurface(
-                      child: IconButton(
-                        key: const ValueKey('drawer-settings'),
-                        tooltip: state.tr('设置', 'Settings'),
-                        style: _softButton(context),
-                        icon: const LucideIcon('settings', size: 20),
-                        onPressed: () => _openDestination(SettingsPage(state: state)),
+                    SizedBox.square(
+                      dimension: MobileSizes.iconButton,
+                      child: LiquidGlassSurface(
+                        child: IconButton(
+                          key: const ValueKey('drawer-settings'),
+                          tooltip: state.tr('设置', 'Settings'),
+                          style: _softButton(context),
+                          icon: const LucideIcon('settings', size: 20),
+                          onPressed: () => _openDestination(SettingsPage(state: state)),
+                        ),
                       ),
                     ),
                   ],
@@ -885,6 +835,8 @@ class _ChatsTabState extends State<ChatsTab> {
   static ButtonStyle _softButton(BuildContext context) =>
       IconButton.styleFrom(
         fixedSize: const Size.square(MobileSizes.iconButton),
+        minimumSize: const Size.square(MobileSizes.iconButton),
+        maximumSize: const Size.square(MobileSizes.iconButton),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: EdgeInsets.zero,
         backgroundColor: Colors.transparent,

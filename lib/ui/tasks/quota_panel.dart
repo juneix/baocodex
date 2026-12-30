@@ -32,6 +32,27 @@ class QuotaController extends ChangeNotifier {
   Timer? _minute, _reset;
   bool failed = false;
   bool get unsupported => _unsupported;
+  bool get hasCache => _providers.isNotEmpty;
+
+  /// 从内存缓存里读出上一轮额度摘要（不发起网络请求）。
+  static String? cachedSummary(AppState state, String desktopId) {
+    final providers = _cache[state]?[desktopId];
+    if (providers == null || providers.isEmpty) return null;
+    final provider = providers.first;
+    final accounts = (provider['accounts'] as List? ?? []).whereType<Map>();
+    final current =
+        accounts.where((a) => a['current'] == true).firstOrNull ??
+        accounts.firstOrNull;
+    if (current == null) return null;
+    final windows = (current['windows'] as List? ?? []).whereType<Map>();
+    final parts = [
+      for (final w in windows)
+        if (w['leftPercent'] is num)
+          '${w['minutes'] == 300 ? state.tr('5 小时', '5h') : state.tr('每周', 'Weekly')}${state.tr('剩', ' left ')} ${(w['leftPercent'] as num).round()}%',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
   List<String> get providerIds => [
     for (final p in _providers)
       if (p['id'] is String && (p['id'] as String).isNotEmpty)

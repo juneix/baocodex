@@ -59,8 +59,10 @@ import '../conversations/chats_tab.dart' show newConversation;
 import '../conversations/conversation_filters.dart' show sshHostOf;
 import '../conversations/delete_conversation.dart';
 import '../conversations/open_conversation.dart';
+import 'quota_panel.dart';
 import 'task_page.dart';
 import 'todo_progress_bar.dart';
+import 'usage_sheet.dart';
 import 'subagent_page.dart';
 import '../user_message.dart';
 import '../widgets/formats.dart';
@@ -711,9 +713,22 @@ class _ChatPageState extends State<ChatPage> {
       );
       return;
     }
+    if (action == 'quota') {
+      await showQuotaSheet(
+        context,
+        widget.state,
+        desktopId: widget.desktopId,
+        sessionId: session,
+      );
+      return;
+    }
     _requireOnline();
     switch (action) {
       case 'files':
+        if (widget.onToggleFiles != null) {
+          widget.onToggleFiles!();
+          return;
+        }
         final ref = widget.state.projects
             .where(
               (r) =>
@@ -875,6 +890,34 @@ class _ChatPageState extends State<ChatPage> {
                     'tasks',
                     tr('后台任务', 'Background tasks'),
                     'list-todo',
+                  ),
+                  SectionLabel(tr('用量', 'Usage')),
+                  Builder(
+                    builder: (_) {
+                      final summary = QuotaController.cachedSummary(
+                        widget.state,
+                        widget.desktopId,
+                      );
+                      return ListTile(
+                        key: const ValueKey('session-menu-quota'),
+                        leading: const LucideIcon('zap', size: 22),
+                        title: Text(tr('Antigravity 额度', 'Antigravity quota')),
+                        subtitle: summary == null
+                            ? null
+                            : Text(
+                                summary,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: MobileTheme.metaStyleOf(context),
+                              ),
+                        trailing: LucideIcon(
+                          'chevron-right',
+                          size: 16,
+                          color: colors.onSurfaceVariant,
+                        ),
+                        onTap: () => run('quota'),
+                      );
+                    },
                   ),
                   SectionLabel(tr('会话', 'Conversation')),
                   if (canNew)
@@ -1457,16 +1500,19 @@ class _ChatPageState extends State<ChatPage> {
         ? Padding(
             padding: const EdgeInsets.only(left: 16),
             child: Center(
-              child: LiquidGlassSurface(
-                child: IconButton(
-                  tooltip: tr('项目与对话', 'Projects and conversations'),
-                  style: _circleButton(context),
-                  icon: const LucideIcon('menu', size: 20),
-                  onPressed: () {
-                    _composerFocus.unfocus();
-                    _closeAdd();
-                    widget.onOpenNavigation!();
-                  },
+              child: SizedBox.square(
+                dimension: MobileSizes.iconButton,
+                child: LiquidGlassSurface(
+                  child: IconButton(
+                    tooltip: tr('项目与对话', 'Projects and conversations'),
+                    style: _circleButton(context),
+                    icon: const LucideIcon('menu', size: 20),
+                    onPressed: () {
+                      _composerFocus.unfocus();
+                      _closeAdd();
+                      widget.onOpenNavigation!();
+                    },
+                  ),
                 ),
               ),
             ),
@@ -1520,12 +1566,15 @@ class _ChatPageState extends State<ChatPage> {
             return Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Center(
-                child: LiquidGlassSurface(
-                  child: _TtsSpectrumButton(
-                    loading: playState.phase == TtsPlaybackPhase.loading,
-                    style: _circleButton(context),
-                    tooltip: tr('正在朗读', 'Reading aloud'),
-                    onPressed: _openTtsControlSheet,
+                child: SizedBox.square(
+                  dimension: MobileSizes.iconButton,
+                  child: LiquidGlassSurface(
+                    child: _TtsSpectrumButton(
+                      loading: playState.phase == TtsPlaybackPhase.loading,
+                      style: _circleButton(context),
+                      tooltip: tr('正在朗读', 'Reading aloud'),
+                      onPressed: _openTtsControlSheet,
+                    ),
                   ),
                 ),
               ),
@@ -1535,14 +1584,17 @@ class _ChatPageState extends State<ChatPage> {
         Padding(
           padding: const EdgeInsets.only(right: 16),
           child: Center(
-            child: LiquidGlassSurface(
-              child: IconButton(
-                tooltip: tr('资料', 'Profile'),
-                style: _circleButton(context),
-                icon: const LucideIcon('ellipsis', size: 20),
-                onPressed: () => openPage<void>(
-                  context,
-                  BotProfilePage(state: widget.state, ref: bot!, fromChat: true),
+            child: SizedBox.square(
+              dimension: MobileSizes.iconButton,
+              child: LiquidGlassSurface(
+                child: IconButton(
+                  tooltip: tr('资料', 'Profile'),
+                  style: _circleButton(context),
+                  icon: const LucideIcon('ellipsis', size: 20),
+                  onPressed: () => openPage<void>(
+                    context,
+                    BotProfilePage(state: widget.state, ref: bot!, fromChat: true),
+                  ),
                 ),
               ),
             ),
@@ -1572,7 +1624,7 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                     child: const LucideIcon('ellipsis', size: 20),
                   ),
-                  onPressed: widget.onToggleFiles ?? _openSessionPanel,
+                  onPressed: _openSessionPanel,
                 ),
               ],
             ),
@@ -1673,6 +1725,8 @@ class _ChatPageState extends State<ChatPage> {
   ButtonStyle _circleButton(BuildContext context) =>
       IconButton.styleFrom(
         fixedSize: const Size.square(MobileSizes.iconButton),
+        minimumSize: const Size.square(MobileSizes.iconButton),
+        maximumSize: const Size.square(MobileSizes.iconButton),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: EdgeInsets.zero,
         backgroundColor: Colors.transparent,

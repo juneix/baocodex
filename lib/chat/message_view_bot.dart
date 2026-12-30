@@ -140,7 +140,7 @@ extension _BotMessage on MessageView {
             ),
           if (sticker == null && text.trim().isNotEmpty) ...[
             ListTile(
-              leading: const Icon(Icons.forward_outlined, size: 20),
+              leading: const LucideIcon('forward', size: 20),
               title: Text(state.tr('转发', 'Forward')),
               onTap: () {
                 Navigator.pop(sheetContext);
@@ -154,7 +154,7 @@ extension _BotMessage on MessageView {
               },
             ),
             ListTile(
-              leading: const LucideIcon('image', size: 20),
+              leading: const LucideIcon('image-down', size: 20),
               title: Text(state.tr('复制为图片', 'Save as image')),
               onTap: () {
                 Navigator.pop(sheetContext);
@@ -163,6 +163,7 @@ extension _BotMessage on MessageView {
                   state,
                   text: text,
                   title: bot?.bot.name,
+                  desktopId: desktopId,
                 );
               },
             ),

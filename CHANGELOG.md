@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.10
+
+- Fixes tablet top-right button opening the full session drawer and locks circular glass buttons.
+- Moves Antigravity quota to the right session drawer with cached summary and manual refresh.
+- Renders Markdown properly in saved reply images with branding and updated icons.
+- Shows prompt polish errors instead of failing silently and respects task `stoppable` state.
+
 ## 1.1.9
 
 - Adds save-as-image and forward buttons to the bottom of conversation replies.
