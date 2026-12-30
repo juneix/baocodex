@@ -271,6 +271,18 @@ class MessageView extends StatelessWidget {
         body: _prose(value.text),
         strings: AgentStrings(state.tr('中', 'en') == '中'),
       );
+    } else if (value is UserMessageItem &&
+        value.images.isEmpty &&
+        _scheduledTaskMatch(value.text) != null) {
+      final parsed = _scheduledTaskMatch(value.text)!;
+      content = _ScheduledTaskRow(
+        taskId: parsed.id,
+        name: parsed.name,
+        body: parsed.body,
+        label: state.tr('定时任务', 'Scheduled'),
+        copyTooltip: state.tr('复制', 'Copy'),
+        onCopy: () => _copy(context, value.text),
+      );
     } else if (value is UserMessageItem) {
       content = _userMessage(context, value);
     } else if (value is AssistantTextItem) {
@@ -579,5 +591,148 @@ String _raw(Object? value) {
     return const JsonEncoder.withIndent('  ').convert(value);
   } catch (_) {
     return '$value';
+  }
+}
+
+final _scheduledTaskPattern = RegExp(
+  r'^\[Scheduled Task\s+([^:\]]+?)(?::\s*([^\]]+))?\]\s*\n?([\s\S]*)$',
+);
+
+({String id, String name, String body})? _scheduledTaskMatch(String text) {
+  final match = _scheduledTaskPattern.firstMatch(text.trimLeft());
+  if (match == null) return null;
+  return (
+    id: match.group(1)!.trim(),
+    name: (match.group(2) ?? '').trim(),
+    body: (match.group(3) ?? '').trim(),
+  );
+}
+
+class _ScheduledTaskRow extends StatefulWidget {
+  const _ScheduledTaskRow({
+    required this.taskId,
+    required this.name,
+    required this.body,
+    required this.label,
+    required this.copyTooltip,
+    required this.onCopy,
+  });
+
+  final String taskId;
+  final String name;
+  final String body;
+  final String label;
+  final String copyTooltip;
+  final VoidCallback onCopy;
+
+  @override
+  State<_ScheduledTaskRow> createState() => _ScheduledTaskRowState();
+}
+
+class _ScheduledTaskRowState extends State<_ScheduledTaskRow> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final title = widget.name.isEmpty
+        ? '${widget.label} · ${widget.taskId}'
+        : '${widget.label} · ${widget.name}';
+    return Container(
+      key: const ValueKey('scheduled-task-row'),
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: .55),
+          width: .6,
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: widget.body.isEmpty
+                ? null
+                : () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  Icon(Icons.schedule, size: 15, color: colors.onSurfaceVariant),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  if (widget.name.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      widget.taskId,
+                      style: textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant.withValues(alpha: .7),
+                      ),
+                    ),
+                  ],
+                  if (widget.body.isNotEmpty) ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      _expanded
+                          ? Icons.keyboard_arrow_up
+                          : Icons.keyboard_arrow_down,
+                      size: 16,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (_expanded && widget.body.isNotEmpty) ...[
+            Divider(
+              height: 1,
+              thickness: .5,
+              color: colors.outlineVariant.withValues(alpha: .45),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      widget.body,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: widget.copyTooltip,
+                    onPressed: widget.onCopy,
+                    iconSize: 16,
+                    visualDensity: VisualDensity.compact,
+                    color: colors.onSurfaceVariant,
+                    icon: const LucideIcon('copy', size: 15),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }

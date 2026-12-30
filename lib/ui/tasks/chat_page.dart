@@ -956,20 +956,20 @@ class _ChatPageState extends State<ChatPage> {
                       destructive: true,
                     ),
                   ],
-                  if (!_online)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                      child: Text(
-                        tr(
-                          '电脑离线，写操作暂不可用',
-                          'Computer offline; write actions are unavailable',
-                        ),
-                        style: MobileTheme.hintStyleOf(context),
-                      ),
-                    ),
                 ],
               ),
             ),
+            if (!_online)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Text(
+                  tr(
+                    '电脑离线，写操作暂不可用',
+                    'Computer offline; write actions are unavailable',
+                  ),
+                  style: MobileTheme.hintStyleOf(context),
+                ),
+              ),
             if (running)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
