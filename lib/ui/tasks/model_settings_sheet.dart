@@ -265,6 +265,20 @@ class _ModelSettingsSheetState extends State<ModelSettingsSheet> {
                       ),
                     ),
                     IconButton(
+                      tooltip: tr('管理模型', 'Manage models'),
+                      onPressed: () => _note(
+                        tr('管理模型', 'Manage models'),
+                        tr(
+                          '上游和模型在电脑上的设置 → 模型里管理；'
+                              '添加或改动后，这里会自动出现。',
+                          'Upstreams and models are managed on the computer, '
+                              'in Settings → Models. Whatever you add or change '
+                              'shows up here.',
+                        ),
+                      ),
+                      icon: const LucideIcon('settings', size: 20),
+                    ),
+                    IconButton(
                       tooltip: tr('关闭', 'Close'),
                       onPressed: () => Navigator.pop(context),
                       icon: const LucideIcon('x', size: 22),
@@ -343,8 +357,8 @@ class _ModelSettingsSheetState extends State<ModelSettingsSheet> {
                       ],
                       Material(
                         color: option.id == model?.selected
-                            ? colors.surfaceContainerHighest
-                            : colors.surface,
+                            ? colors.primaryContainer.withValues(alpha: .35)
+                            : Colors.transparent,
                         borderRadius: BorderRadius.circular(MobileSizes.radius),
                         clipBehavior: Clip.antiAlias,
                         child: Column(
@@ -399,24 +413,6 @@ class _ModelSettingsSheetState extends State<ModelSettingsSheet> {
                         ),
                       ),
                     ],
-                    ListTile(
-                      key: const ValueKey('manage-models'),
-                      leading: const LucideIcon('settings', size: 22),
-                      title: Text(tr('管理模型…', 'Manage models…')),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(MobileSizes.radius),
-                      ),
-                      onTap: () => _note(
-                        tr('管理模型', 'Manage models'),
-                        tr(
-                          '上游和模型在电脑上的设置 → 模型里管理；'
-                              '添加或改动后，这里会自动出现。',
-                          'Upstreams and models are managed on the computer, '
-                              'in Settings → Models. Whatever you add or change '
-                              'shows up here.',
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),

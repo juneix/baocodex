@@ -13,6 +13,7 @@ import '../../chat/chat_models.dart';
 import '../../chat/chat_clipboard.dart';
 import '../../chat/chat_output.dart';
 import '../../chat/step_folds.dart';
+import '../../chat/widgets/edge_fade_mask.dart';
 import '../../chat/widgets/edits_fold_line.dart';
 import '../../chat/widgets/fold_line.dart';
 import '../../chat/widgets/notice_row.dart';
@@ -20,7 +21,6 @@ import '../../chat/message_view.dart';
 import '../../chat/widgets/pixel_loader.dart';
 import '../../link/chat_codec.dart';
 import '../../models/user_facing_error.dart';
-import '../../platform/permission_menu.dart';
 import '../../platform/tts_speaker.dart';
 import '../widgets/bottom_sheet_panel.dart';
 import '../../link/phone_link.dart' show DesktopLinkStatus;
@@ -208,6 +208,8 @@ class _ChatPageState extends State<ChatPage> {
   );
   final _images = <DraftImage>[];
   final _mentions = <String>{};
+  List<String>? _projectFiles;
+  bool _loadingProjectFiles = false;
   final _selectedSuggestions = <String>[];
   Timer? _draftTimer;
   bool _sending = false, _commandBusy = false, _picking = false, _polishing = false;
@@ -1429,7 +1431,19 @@ class _ChatPageState extends State<ChatPage> {
                       child: LayoutBuilder(
                         builder: (context, constraints) {
                           final wide = constraints.maxWidth >= 760;
-                          final inner = _historyArea(context, buffer, rows, bot, ready);
+                          final inner = EdgeFadeMask(
+                            top: true,
+                            bottom: true,
+                            fadeLength: 28,
+                            fadeOffset: 0,
+                            child: _historyArea(
+                              context,
+                              buffer,
+                              rows,
+                              bot,
+                              ready,
+                            ),
+                          );
                           if (!wide) return inner;
                           return Center(
                             child: ConstrainedBox(
@@ -1572,14 +1586,14 @@ class _ChatPageState extends State<ChatPage> {
     titleSpacing: 8,
     // 顶栏两侧与内容区、输入区同一条边线。
     leadingWidth: widget.onOpenNavigation != null || widget.botId != null
-        ? 52
+        ? 56
         : null,
     leading: widget.onOpenNavigation != null
         ? Padding(
             padding: const EdgeInsets.only(left: 16),
             child: Center(
               child: SizedBox.square(
-                dimension: MobileSizes.iconButton,
+                dimension: MobileSizes.glassButton,
                 child: LiquidGlassSurface(
                   child: IconButton(
                     tooltip: tr('项目与对话', 'Projects and conversations'),
@@ -1601,7 +1615,7 @@ class _ChatPageState extends State<ChatPage> {
             padding: const EdgeInsets.only(left: 16),
             child: Center(
               child: SizedBox.square(
-                dimension: MobileSizes.iconButton,
+                dimension: MobileSizes.glassButton,
                 child: LiquidGlassSurface(
                   child: IconButton(
                     tooltip: tr('返回', 'Back'),
@@ -1656,7 +1670,7 @@ class _ChatPageState extends State<ChatPage> {
               padding: const EdgeInsets.only(right: 8),
               child: Center(
                 child: SizedBox.square(
-                  dimension: MobileSizes.iconButton,
+                  dimension: MobileSizes.glassButton,
                   child: LiquidGlassSurface(
                     child: _TtsSpectrumButton(
                       loading: playState.phase == TtsPlaybackPhase.loading,
@@ -1674,7 +1688,7 @@ class _ChatPageState extends State<ChatPage> {
           padding: const EdgeInsets.only(right: 16),
           child: Center(
             child: SizedBox.square(
-              dimension: MobileSizes.iconButton,
+              dimension: MobileSizes.glassButton,
               child: LiquidGlassSurface(
                 child: IconButton(
                   tooltip: tr('资料', 'Profile'),
@@ -1813,9 +1827,9 @@ class _ChatPageState extends State<ChatPage> {
 
   ButtonStyle _circleButton(BuildContext context) =>
       IconButton.styleFrom(
-        fixedSize: const Size.square(MobileSizes.iconButton),
-        minimumSize: const Size.square(MobileSizes.iconButton),
-        maximumSize: const Size.square(MobileSizes.iconButton),
+        fixedSize: const Size.square(MobileSizes.glassButton),
+        minimumSize: const Size.square(MobileSizes.glassButton),
+        maximumSize: const Size.square(MobileSizes.glassButton),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: EdgeInsets.zero,
         backgroundColor: Colors.transparent,
@@ -1823,28 +1837,40 @@ class _ChatPageState extends State<ChatPage> {
         shape: const CircleBorder(),
       );
 
-  /// 胶囊里的一个动作：不各自带底色，命中区 44（Apple 下限）。
+  /// 胶囊里的一个动作：不各自带底色，视觉宽 40、高 44 保留舒适垂直命中区。
   ButtonStyle _capsuleButton(BuildContext context) =>
       IconButton.styleFrom(
-        fixedSize: const Size.square(44),
+        fixedSize: const Size(MobileSizes.glassButton, 44),
+        minimumSize: const Size(MobileSizes.glassButton, 44),
+        maximumSize: const Size(MobileSizes.glassButton, 44),
         padding: EdgeInsets.zero,
         backgroundColor: Colors.transparent,
         foregroundColor: Theme.of(context).colorScheme.onSurface,
         shape: const CircleBorder(),
       );
 
-  /// 液态玻璃胶囊：视觉高度与左侧圆形按钮一致（36），
-  /// 里面的按钮各有 44 的命中区，超出部分透明、不改变外观。
+  /// 液态玻璃胶囊：视觉高度与左侧圆形按钮一致（40），双图标统一 40+4+40（左右各留 2）。
   Widget _capsule(BuildContext context, {required List<Widget> children}) =>
       Stack(
         alignment: Alignment.center,
         children: [
           const Positioned.fill(
-            top: 4,
-            bottom: 4,
+            top: 2,
+            bottom: 2,
             child: LiquidGlassSurface(child: SizedBox.expand()),
           ),
-          Row(mainAxisSize: MainAxisSize.min, children: children),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 4),
+                  children[i],
+                ],
+              ],
+            ),
+          ),
         ],
       );
 

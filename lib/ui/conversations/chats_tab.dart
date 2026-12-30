@@ -492,27 +492,27 @@ class _ChatsTabState extends State<ChatsTab> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                // 液态玻璃胶囊里的新对话，和顶栏一致。
+                // 液态玻璃胶囊里的新对话，和顶栏圆形按钮同高（40）。
                 LiquidGlassSurface(
-                  child: Material(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(999),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      key: const ValueKey('drawer-new-conversation'),
-                      onTap: () => _showNew(),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const LucideIcon('message-circle-plus', size: 18),
-                            const SizedBox(width: 6),
-                            Text(state.tr('新对话', 'New chat')),
-                          ],
+                  child: SizedBox(
+                    height: MobileSizes.glassButton,
+                    child: Material(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(999),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: const ValueKey('drawer-new-conversation'),
+                        onTap: () => _showNew(),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const LucideIcon('message-circle-plus', size: 18),
+                              const SizedBox(width: 6),
+                              Text(state.tr('新对话', 'New chat')),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -638,7 +638,7 @@ class _ChatsTabState extends State<ChatsTab> {
                       ),
                     ),
                     SizedBox.square(
-                      dimension: MobileSizes.iconButton,
+                      dimension: MobileSizes.glassButton,
                       child: LiquidGlassSurface(
                         child: IconButton(
                           key: const ValueKey('drawer-bots'),
@@ -651,7 +651,7 @@ class _ChatsTabState extends State<ChatsTab> {
                     ),
                     const SizedBox(width: MobileSpace.sm),
                     SizedBox.square(
-                      dimension: MobileSizes.iconButton,
+                      dimension: MobileSizes.glassButton,
                       child: LiquidGlassSurface(
                         child: IconButton(
                           key: const ValueKey('drawer-settings'),
@@ -865,9 +865,9 @@ class _ChatsTabState extends State<ChatsTab> {
   /// 侧栏里次要按钮的透明命中层，外层配合 [LiquidGlassSurface] 呈现液态玻璃。
   static ButtonStyle _softButton(BuildContext context) =>
       IconButton.styleFrom(
-        fixedSize: const Size.square(MobileSizes.iconButton),
-        minimumSize: const Size.square(MobileSizes.iconButton),
-        maximumSize: const Size.square(MobileSizes.iconButton),
+        fixedSize: const Size.square(MobileSizes.glassButton),
+        minimumSize: const Size.square(MobileSizes.glassButton),
+        maximumSize: const Size.square(MobileSizes.glassButton),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: EdgeInsets.zero,
         backgroundColor: Colors.transparent,

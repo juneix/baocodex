@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.2
+
+- Refines theme color palettes.
+- Adds edge fade to the chat list.
+- Polishes sheet and button interactions.
+- Adds `@` file mentions in the composer.
+
 ## 1.2.1
 
 - Shares incoming files into a chosen conversation draft with a preview option.

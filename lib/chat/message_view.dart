@@ -108,7 +108,7 @@ class MessageView extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     FooterIconButton(
-                      width: 28,
+                      width: 36,
                       tooltip: state.tr('导出图片', 'Export image'),
                       onPressed: () => saveReplyAsImage(
                         context,
@@ -124,7 +124,7 @@ class MessageView extends StatelessWidget {
                       ),
                     ),
                     FooterIconButton(
-                      width: 28,
+                      width: 36,
                       tooltip: state.tr('转发', 'Forward'),
                       onPressed: () => showForwardSheet(
                         context,

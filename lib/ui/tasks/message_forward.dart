@@ -383,6 +383,7 @@ Future<void> saveReplyAsImage(
     title: state.tr('导出图片', 'Export image'),
     closeLabel: state.tr('关闭', 'Close'),
     size: SheetSize.medium,
+    expandable: true,
     actions: [
       ValueListenableBuilder<String?>(
         valueListenable: busyAction,

@@ -233,27 +233,28 @@ class _FilesPageState extends State<FilesPage> {
 
   Widget _viewSwitch() {
     final state = widget.state;
-    final pillRadius = BorderRadius.circular(MobileSizes.iconButton / 2);
+    final pillRadius = BorderRadius.circular(MobileSizes.glassButton / 2);
     return LiquidGlassSurface(
       borderRadius: pillRadius,
       child: Container(
         key: const ValueKey('file-view-switch'),
-        height: MobileSizes.iconButton,
+        height: MobileSizes.glassButton,
         padding: const EdgeInsets.all(2),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final grid in [false, true])
+            for (final grid in [false, true]) ...[
+              if (grid) const SizedBox(width: 4),
               Container(
                 key: ValueKey(grid ? 'file-grid-option' : 'file-list-option'),
-                width: MobileSizes.capsuleButton,
-                height: MobileSizes.capsuleButton,
+                width: MobileSizes.glassButton,
+                height: MobileSizes.glassButton - 4,
                 decoration: BoxDecoration(
                   color: _grid == grid
                       ? segmentThumbColor(context)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(
-                    MobileSizes.capsuleButton / 2,
+                    (MobileSizes.glassButton - 4) / 2,
                   ),
                 ),
                 child: IconButton(
@@ -262,8 +263,14 @@ class _FilesPageState extends State<FilesPage> {
                       ? state.tr('网格视图', 'Grid view')
                       : state.tr('列表视图', 'List view'),
                   style: IconButton.styleFrom(
-                    minimumSize: const Size.square(MobileSizes.capsuleButton),
-                    maximumSize: const Size.square(MobileSizes.capsuleButton),
+                    minimumSize: const Size(
+                      MobileSizes.glassButton,
+                      MobileSizes.glassButton - 4,
+                    ),
+                    maximumSize: const Size(
+                      MobileSizes.glassButton,
+                      MobileSizes.glassButton - 4,
+                    ),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     padding: EdgeInsets.zero,
                   ),
@@ -271,6 +278,7 @@ class _FilesPageState extends State<FilesPage> {
                   icon: LucideIcon(grid ? 'layout-grid' : 'list', size: 16),
                 ),
               ),
+            ],
           ],
         ),
       ),
@@ -283,7 +291,7 @@ class _FilesPageState extends State<FilesPage> {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: widget.onClosePanel == null,
-        leadingWidth: widget.prefix.isEmpty ? null : 88,
+        leadingWidth: widget.prefix.isEmpty ? null : 104,
         leading: widget.prefix.isEmpty
             ? null
             : Padding(
@@ -291,10 +299,10 @@ class _FilesPageState extends State<FilesPage> {
                 child: Center(
                   child: LiquidGlassSurface(
                     borderRadius: BorderRadius.circular(
-                      MobileSizes.iconButton / 2,
+                      MobileSizes.glassButton / 2,
                     ),
                     child: SizedBox(
-                      height: MobileSizes.iconButton,
+                      height: MobileSizes.glassButton,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 2),
                         child: Row(
@@ -304,10 +312,10 @@ class _FilesPageState extends State<FilesPage> {
                               tooltip: state.tr('返回', 'Back'),
                               style: IconButton.styleFrom(
                                 minimumSize: const Size.square(
-                                  MobileSizes.capsuleButton,
+                                  MobileSizes.glassButton,
                                 ),
                                 maximumSize: const Size.square(
-                                  MobileSizes.capsuleButton,
+                                  MobileSizes.glassButton,
                                 ),
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 padding: EdgeInsets.zero,
@@ -315,14 +323,15 @@ class _FilesPageState extends State<FilesPage> {
                               icon: const LucideIcon('arrow-left', size: 18),
                               onPressed: () => Navigator.maybePop(context),
                             ),
+                            const SizedBox(width: 4),
                             IconButton(
                               tooltip: state.tr('关闭', 'Close'),
                               style: IconButton.styleFrom(
                                 minimumSize: const Size.square(
-                                  MobileSizes.capsuleButton,
+                                  MobileSizes.glassButton,
                                 ),
                                 maximumSize: const Size.square(
-                                  MobileSizes.capsuleButton,
+                                  MobileSizes.glassButton,
                                 ),
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 padding: EdgeInsets.zero,
@@ -350,13 +359,13 @@ class _FilesPageState extends State<FilesPage> {
             const SizedBox(width: 8),
             Center(
               child: SizedBox.square(
-                dimension: MobileSizes.iconButton,
+                dimension: MobileSizes.glassButton,
                 child: LiquidGlassSurface(
                   child: IconButton(
                     tooltip: state.tr('收起文件面板', 'Close files panel'),
                     style: IconButton.styleFrom(
-                      minimumSize: const Size.square(MobileSizes.iconButton),
-                      maximumSize: const Size.square(MobileSizes.iconButton),
+                      minimumSize: const Size.square(MobileSizes.glassButton),
+                      maximumSize: const Size.square(MobileSizes.glassButton),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       padding: EdgeInsets.zero,
                     ),

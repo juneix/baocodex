@@ -807,11 +807,10 @@ class ListRow extends StatelessWidget {
     final theme = Theme.of(context);
     final text = theme.textTheme;
     final scheme = theme.colorScheme;
-    // 选中的对话：白底上叠一层主题色，不是把背景挖空。
-    final selectedTint = MobileAccent.fillFor(
-      theme.brightness,
-      theme.colorScheme.primary,
-    ).withValues(alpha: .55);
+    // 选中的对话：白底上叠一层淡主题色（对齐桌面端 list.activeSelectionBackground）。
+    final selectedTint = scheme.primary.withValues(
+      alpha: theme.brightness == Brightness.dark ? .17 : .22,
+    );
     final body = Material(
       color: scheme.surfaceContainerLowest,
       borderRadius: highlighted

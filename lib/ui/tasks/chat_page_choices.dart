@@ -35,112 +35,145 @@ extension _Choices on _ChatPageState {
       });
       return;
     }
-    final option = choice.kind == 'permission' && nativePermissionMenus
-        ? await showNativePermissionMenu(
+    final option = choice.kind == 'permission'
+        ? await showMenuPanel<String>(
             anchor,
-            options: [
+            [
               for (final option in choice.options)
-                (id: option.id, label: _choicePresentation(choice.kind, option).$1),
+                () {
+                  final presentation = _choicePresentation(choice.kind, option);
+                  final isBypass = option.id == 'bypassPermissions';
+                  final warningColor =
+                      MobileTheme.statusColorsOf(context).warning;
+                  final selected = choice.selected == option.id;
+                  return MenuPanelItem<String>(
+                    option.id,
+                    presentation.$1,
+                    leading: presentation.$3 == null
+                        ? null
+                        : LucideIcon(
+                            presentation.$3!,
+                            size: 18,
+                            color: isBypass
+                                ? warningColor
+                                : Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                          ),
+                    color: isBypass ? warningColor : null,
+                    selected: selected,
+                    trailing: isBypass && selected
+                        ? LucideIcon('check', size: 20, color: warningColor)
+                        : null,
+                  );
+                }(),
             ],
-            selected: choice.selected,
+            width: 220,
+            align: DropdownAlign.end,
           )
         : await showDropdownPanel<String>(
-      anchor,
-      width: 640,
-      requestFocus: false,
-      builder: (context) {
-        final options = choice.options;
-        final groups = <String>{};
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (choice.kind != 'permission')
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 14, 16, 6),
-              child: Row(
+            anchor,
+            width: 640,
+            requestFocus: false,
+            builder: (context) {
+              final options = choice.options;
+              final groups = <String>{};
+              return Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: Text(
-                      _choiceLabel(choice.kind),
-                      style: Theme.of(context).textTheme.titleSmall,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 14, 16, 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _choiceLabel(choice.kind),
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      // The tiles' own 16 lines their icons up with the title.
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                      children: [
+                        for (final option in options) ...[
+                          if ((option.groupLabel ?? option.group)
+                              case final String group
+                              when group.isNotEmpty && groups.add(group))
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+                              child: Text(
+                                group,
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                            ),
+                          ListTile(
+                            horizontalTitleGap: 12,
+                            leading:
+                                _choicePresentation(choice.kind, option).$3 ==
+                                    null
+                                ? null
+                                : LucideIcon(
+                                    _choicePresentation(
+                                      choice.kind,
+                                      option,
+                                    ).$3!,
+                                    size: 22,
+                                    color: option.caution
+                                        ? MobileTheme.statusColorsOf(
+                                            context,
+                                          ).warning
+                                        : Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                  ),
+                            selectedColor: Theme.of(
+                              context,
+                            ).colorScheme.onSurface,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                MobileSizes.radius,
+                              ),
+                            ),
+                            selected: choice.selected == option.id,
+                            selectedTileColor: Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainerHighest,
+                            title: Text(
+                              _choicePresentation(choice.kind, option).$1,
+                            ),
+                            subtitle:
+                                _choicePresentation(
+                                  choice.kind,
+                                  option,
+                                ).$2.isEmpty
+                                ? null
+                                : Text(
+                                    _choicePresentation(choice.kind, option).$2,
+                                  ),
+                            trailing: choice.selected == option.id
+                                ? LucideIcon(
+                                    'check',
+                                    size: 20,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
+                                  )
+                                : null,
+                            onTap: () => Navigator.pop(context, option.id),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],
-              ),
-            ),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                // The tiles' own 16 lines their icons up with the title.
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                children: [
-                  for (final option in options) ...[
-                    if (choice.kind != 'permission')
-                    if ((option.groupLabel ?? option.group)
-                        case final String group
-                        when group.isNotEmpty && groups.add(group))
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
-                        child: Text(
-                          group,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                      ),
-                    ListTile(
-                      horizontalTitleGap: 12,
-                      leading:
-                          choice.kind == 'permission' ||
-                              _choicePresentation(choice.kind, option).$3 == null
-                          ? null
-                          : LucideIcon(
-                              _choicePresentation(choice.kind, option).$3!,
-                              size: 22,
-                              color: option.caution
-                                  ? MobileTheme.statusColorsOf(context).warning
-                                  : Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                            ),
-                      selectedColor: Theme.of(context).colorScheme.onSurface,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(MobileSizes.radius),
-                      ),
-                      selected: choice.selected == option.id,
-                      selectedTileColor: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerHighest,
-                      title: Text(
-                        _choicePresentation(choice.kind, option).$1,
-                        style: choice.kind == 'permission' &&
-                                option.id == 'bypassPermissions'
-                            ? TextStyle(
-                                color: MobileTheme.statusColorsOf(context).warning,
-                                fontWeight: FontWeight.w500,
-                              )
-                            : null,
-                      ),
-                      subtitle:
-                          choice.kind == 'permission' ||
-                              _choicePresentation(choice.kind, option).$2.isEmpty
-                          ? null
-                          : Text(_choicePresentation(choice.kind, option).$2),
-                      trailing: choice.kind != 'permission' && choice.selected == option.id
-                          ? LucideIcon(
-                              'check',
-                              size: 20,
-                              color: Theme.of(context).colorScheme.primary,
-                            )
-                          : null,
-                      onTap: () => Navigator.pop(context, option.id),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        );
-      },
-    );
+              );
+            },
+          );
     if (!mounted || option == null) return;
     if (!current()) {
       if (mounted) {
@@ -159,7 +192,8 @@ extension _Choices on _ChatPageState {
   Future<void> _modelSettings(String session, bool Function() isCurrent) =>
       showBottomSheetSurface<void>(
         context,
-        size: SheetSize.large,
+        size: SheetSize.medium,
+        expandable: true,
         requestFocus: false,
         builder: (_) => ModelSettingsSheet(
           state: widget.state,
@@ -207,7 +241,7 @@ extension _Choices on _ChatPageState {
     ('permission', 'default') => (
       tr('逐项批准', option.label),
       tr('编辑和命令前都先询问', option.description),
-      'shield',
+      'hand',
     ),
     ('permission', 'acceptEdits') => (
       tr('自动接受编辑', option.label),

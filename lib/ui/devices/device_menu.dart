@@ -325,24 +325,42 @@ Future<String?> showDeviceMenu(
   BuildContext anchor,
   AppState state, {
   String? selectedId,
-}) => showBottomSheetPanel<String>(
-  anchor,
-  title: state.tr('选择电脑', 'Desktops'),
-  closeLabel: state.tr('关闭', 'Close'),
-  size: SheetSize.large,
-  builder: (menuContext) =>
-      _DeviceSheet(state: state, selectedId: selectedId, pageContext: anchor),
-);
+}) {
+  final refreshRequest = ValueNotifier<int>(0);
+  final sheet = showBottomSheetPanel<String>(
+    anchor,
+    title: state.tr('选择电脑', 'Desktops'),
+    closeLabel: state.tr('关闭', 'Close'),
+    size: SheetSize.large,
+    actions: [
+      IconButton(
+        tooltip: state.tr('刷新局域网电脑', 'Refresh nearby desktops'),
+        icon: const LucideIcon('refresh-cw', size: 18),
+        onPressed: () => refreshRequest.value++,
+      ),
+    ],
+    builder: (menuContext) => _DeviceSheet(
+      state: state,
+      selectedId: selectedId,
+      pageContext: anchor,
+      refreshRequest: refreshRequest,
+    ),
+  );
+  sheet.whenComplete(refreshRequest.dispose);
+  return sheet;
+}
 
 class _DeviceSheet extends StatefulWidget {
   const _DeviceSheet({
     required this.state,
     required this.selectedId,
     required this.pageContext,
+    required this.refreshRequest,
   });
   final AppState state;
   final String? selectedId;
   final BuildContext pageContext;
+  final ValueNotifier<int> refreshRequest;
 
   @override
   State<_DeviceSheet> createState() => _DeviceSheetState();
@@ -362,11 +380,16 @@ class _DeviceSheetState extends State<_DeviceSheet> {
   @override
   void initState() {
     super.initState();
+    widget.refreshRequest.addListener(_onRefreshRequest);
     unawaited(_detect());
     // 只更新时间；连接层负责自动重连，不因面板刷新反复打断连接。
     _tick = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted) setState(() {});
     });
+  }
+
+  void _onRefreshRequest() {
+    if (mounted) unawaited(_detect(manual: true));
   }
 
   Future<void> _detect({bool manual = false}) async {
@@ -441,6 +464,7 @@ class _DeviceSheetState extends State<_DeviceSheet> {
 
   @override
   void dispose() {
+    widget.refreshRequest.removeListener(_onRefreshRequest);
     _tick?.cancel();
     super.dispose();
   }
@@ -544,43 +568,22 @@ class _DeviceSheetState extends State<_DeviceSheet> {
                 ),
                 child: Column(
                   children: [
-                    // One line: the hint gives way (wraps) before the button does.
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (nearby.isEmpty)
-                          Flexible(
-                            child: Text(
-                              _checked && !_detecting
-                                  ? state.tr(
-                                      '已检测，未发现其他电脑',
-                                      'Checked: no other desktops found',
-                                    )
-                                  : state.tr(
-                                      '暂未发现其他电脑',
-                                      'No other desktops found',
-                                    ),
-                              // As large as the button beside it.
-                              style: theme.textTheme.bodySmall,
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        const SizedBox(width: MobileSpace.xs),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            textStyle: theme.textTheme.labelMedium,
-                          ),
-                          onPressed: _detecting
-                              ? null
-                              : () => _detect(manual: true),
-                          child: Text(
-                            _detecting
-                                ? state.tr('检测中…', 'Scanning…')
-                                : state.tr('重新检测', 'Scan again'),
-                          ),
-                        ),
-                      ],
-                    ),
+                    if (nearby.isEmpty)
+                      Text(
+                        _detecting
+                            ? state.tr('正在检测附近的电脑…', 'Scanning nearby desktops…')
+                            : _checked
+                            ? state.tr(
+                                '已检测，未发现其他电脑',
+                                'Checked: no other desktops found',
+                              )
+                            : state.tr(
+                                '暂未发现其他电脑',
+                                'No other desktops found',
+                              ),
+                        style: theme.textTheme.bodySmall,
+                        textAlign: TextAlign.center,
+                      ),
                     if (_discoveryError case final error?)
                       Text(
                         error,
@@ -668,12 +671,11 @@ class _DeviceRow extends StatelessWidget {
       child: Semantics(
         selected: selected,
         child: Material(
-          // 选中的电脑和侧栏选中的对话一样：主题色浅底高亮，不用灰块。
+          // 选中的电脑和侧栏选中的对话一样：对齐桌面端 list.activeSelectionBackground 淡底。
           color: selected
-              ? MobileAccent.fillFor(
-                  theme.brightness,
-                  theme.colorScheme.primary,
-                ).withValues(alpha: .55)
+              ? theme.colorScheme.primary.withValues(
+                  alpha: theme.brightness == Brightness.dark ? .17 : .22,
+                )
               : Colors.transparent,
           borderRadius: BorderRadius.circular(MobileSizes.radius),
           clipBehavior: Clip.antiAlias,

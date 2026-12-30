@@ -152,8 +152,7 @@ class TurnFooter extends StatelessWidget {
             _CopyButton(
               text: answer!,
               strings: s,
-              // Tight when a button follows, so the icons sit ~12dp apart.
-              width: 28,
+              width: 36,
             ),
           ?action,
           Expanded(child: statsView),

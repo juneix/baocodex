@@ -61,8 +61,11 @@ abstract final class MobileSizes {
   /// 列表头像：会话、项目、Bot 一致。
   static const avatar = 44.0;
 
-  /// 圆形图标按钮的视觉边长：顶栏、侧栏、输入栏都用它。
+  /// 圆形图标按钮的视觉边长：输入栏等紧凑位置用它。
   static const iconButton = 36.0;
+
+  /// 顶栏与侧栏液态玻璃按钮 / 胶囊的统一高度与单钮边长。
+  static const glassButton = 40.0;
 
   /// 可点区域的最小边长（Apple 44 / Material 48 取大者）。
   static const tapTarget = 48.0;
@@ -109,11 +112,11 @@ abstract final class MobileSizes {
 /// come from [fillFor], kept apart from the readable accent.
 enum MobileAccent {
   /// 黑金，默认项：和电脑端一致。
-  amber('琥珀', 'Amber', Color(0xFF966A25), Color(0xFFE4B16A)),
-  green('绿色', 'Green', Color(0xFF07C160), Color(0xFF07B45A)),
-  blue('蓝色', 'Blue', Color(0xFF1677FF), Color(0xFF4C8DF6)),
-  graphite('石墨', 'Graphite', Color(0xFF262626), Color(0xFFE6E6E6)),
-  indigo('靛紫', 'Indigo', Color(0xFF5856D6), Color(0xFF7D7AFF));
+  amber('琥珀', 'Amber', Color(0xFF8F6528), Color(0xFFEDC994)),
+  green('竹青', 'Sage', Color(0xFF4E7A65), Color(0xFF8BB89F)),
+  blue('雾蓝', 'Slate', Color(0xFF4A6F8C), Color(0xFF8CB0CC)),
+  graphite('石墨', 'Graphite', Color(0xFF3A3D40), Color(0xFFD6D8DA)),
+  indigo('暮靛', 'Indigo', Color(0xFF615B8C), Color(0xFFA6A0CC));
 
   const MobileAccent(this.zh, this.en, this.light, this.dark);
   final String zh, en;
@@ -185,24 +188,24 @@ class _Neutrals {
     chip: Color(0xFF2C2C2C),
   );
   static const warmLight = _Neutrals(
-    page: Color(0xFFF2F2EE),
-    cell: Color(0xFFFBFBF8),
-    raised: Color(0xFFFBFBF8),
+    page: Color(0xFFF3F3F1),
+    cell: Color(0xFFFCFBFA),
+    raised: Color(0xFFFCFBFA),
     bar: Color(0xFFF5F5F1),
-    fill: Color(0x122E2E2A),
-    ink: Color(0xFF2E2E2A),
+    fill: Color(0x12292927),
+    ink: Color(0xFF292927),
     subtle: Color(0xFF686B63),
     line: Color(0xFFE7E8E1),
     outline: Color(0xFFC9CAC3),
     chip: Color(0xFFE2E3DB),
   );
   static const warmDark = _Neutrals(
-    page: Color(0xFF1A1B18),
-    cell: Color(0xFF242521),
-    raised: Color(0xFF2E2F2A),
-    bar: Color(0xFF2B2C27),
+    page: Color(0xFF212120),
+    cell: Color(0xFF282827),
+    raised: Color(0xFF2F2F2D),
+    bar: Color(0xFF2B2B29),
     fill: Color(0x14FFFFFF),
-    ink: Color(0xFFE5E5DF),
+    ink: Color(0xFFDCDBD6),
     subtle: Color(0xFFAAACA3),
     line: Color(0xFF383A33),
     outline: Color(0xFF55574F),
@@ -457,7 +460,7 @@ abstract final class MobileTheme {
       ),
       actionIconTheme: ActionIconThemeData(
         backButtonIconBuilder: (_) => const SizedBox.square(
-          dimension: MobileSizes.iconButton,
+          dimension: MobileSizes.glassButton,
           child: LiquidGlassSurface(
             child: Center(
               child: LucideIcon('arrow-left', size: 18),
@@ -551,7 +554,12 @@ abstract final class MobileTheme {
         ),
       ),
       textSelectionTheme: TextSelectionThemeData(
-        selectionColor: scheme.primary.withValues(alpha: .2),
+        selectionColor: accent == MobileAccent.amber
+            ? (dark ? const Color(0xDD725C3B) : const Color(0x99E2B373))
+            : scheme.primary.withValues(alpha: .2),
+        cursorColor: accent == MobileAccent.amber
+            ? (dark ? const Color(0xFFE5BA7D) : const Color(0xFFC4975A))
+            : null,
       ),
     );
   }

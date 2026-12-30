@@ -484,7 +484,8 @@ class _BotProfileViewState extends State<_BotProfileView> {
         if (!context.mounted) return;
         await showBottomSheetSurface<void>(
           context,
-          size: SheetSize.large,
+          size: SheetSize.medium,
+          expandable: true,
           builder: (_) => ModelSettingsSheet(
             state: state,
             desktopId: desktopId,

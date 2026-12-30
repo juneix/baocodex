@@ -460,6 +460,132 @@ extension _Composer on _ChatPageState {
     );
   }
 
+  /// 输入框中光标前出现 `@关键词` 时，匹配当前项目文件列表并弹出补全菜单。
+  ({int start, int end, String query})? _activeMentionQuery() {
+    final value = _composer.value;
+    final cursor = value.selection.isValid
+        ? value.selection.baseOffset
+        : value.text.length;
+    if (cursor <= 0 || cursor > value.text.length) return null;
+    final before = value.text.substring(0, cursor);
+    final match = RegExp(r'(?:^|\s)@([^\s@]*)$').firstMatch(before);
+    if (match == null) return null;
+    final query = match.group(1) ?? '';
+    final start = cursor - query.length - 1;
+    return (start: start, end: cursor, query: query);
+  }
+
+  Future<void> _loadProjectFiles() async {
+    final project = _project;
+    if (project == null || _loadingProjectFiles || !_online) return;
+    _loadingProjectFiles = true;
+    try {
+      final result = await widget.state.request(
+        project.desktopId,
+        LinkMethods.files,
+        {'project': project.project.id},
+      );
+      final paths = result is Map
+          ? (result['paths'] as List?)?.whereType<String>().toList() ??
+                const <String>[]
+          : const <String>[];
+      if (mounted) {
+        setState(() => _projectFiles = paths);
+      }
+    } on Object {
+      // 忽略拉取失败，不打断输入。
+    } finally {
+      _loadingProjectFiles = false;
+    }
+  }
+
+  Widget _mentionMenu() {
+    if (_editIndex != null || _project == null) return const SizedBox.shrink();
+    final active = _activeMentionQuery();
+    if (active == null) return const SizedBox.shrink();
+    if (_projectFiles == null && _online && !_loadingProjectFiles) {
+      unawaited(_loadProjectFiles());
+    }
+    final files = _projectFiles;
+    if (files == null || files.isEmpty) return const SizedBox.shrink();
+    final q = active.query.toLowerCase();
+    final nameHits = <String>[];
+    final pathHits = <String>[];
+    for (final path in files) {
+      final lower = path.toLowerCase();
+      final name = lower.split('/').last;
+      if (q.isEmpty || name.contains(q)) {
+        nameHits.add(path);
+      } else if (lower.contains(q)) {
+        pathHits.add(path);
+      }
+      if (nameHits.length >= 20) break;
+    }
+    final matches = [...nameHits, ...pathHits].take(20).toList();
+    if (matches.isEmpty) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    final muted = scheme.onSurfaceVariant;
+    return Container(
+      key: const ValueKey('mention-menu'),
+      margin: const EdgeInsets.only(bottom: 6),
+      constraints: const BoxConstraints(maxHeight: 220),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        border: Border.all(color: muted.withValues(alpha: .18)),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        children: [
+          for (final path in matches)
+            InkWell(
+              onTap: () {
+                final insert = '@$path ';
+                _mentions.add(path);
+                _composer.value = TextEditingValue(
+                  text: _composer.text.replaceRange(
+                    active.start,
+                    active.end,
+                    insert,
+                  ),
+                  selection: TextSelection.collapsed(
+                    offset: active.start + insert.length,
+                  ),
+                );
+                _draftChanged();
+                _composerFocus.requestFocus();
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 9,
+                ),
+                child: Row(
+                  children: [
+                    LucideIcon('file', size: 15, color: muted),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        path,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: MobileType.secondary,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   /// 输入框以 `/` 开头时的命令列表：内置的常用命令、电脑上的技能和项目命令。
   Widget _slashMenu({bool force = false, VoidCallback? onPicked}) {
     final query = _editIndex == null
@@ -922,29 +1048,35 @@ extension _Composer on _ChatPageState {
                   return Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: ActionChip(
-                      avatar: selected
-                          ? LucideIcon(
+                      label: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (selected) ...[
+                            LucideIcon(
                               'check',
                               size: 13,
-                              color: colors.onPrimary,
-                            )
-                          : null,
-                      label: Text(
-                        suggestion,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: MobileType.secondary,
-                          color: selected ? colors.onPrimary : colors.primary,
-                        ),
+                              color: colors.primary,
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          Flexible(
+                            child: Text(
+                              suggestion,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: MobileType.secondary,
+                                color: colors.primary,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      backgroundColor: selected
-                          ? colors.primary
-                          : colors.primaryContainer.withValues(alpha: .35),
+                      backgroundColor: colors.primaryContainer.withValues(
+                        alpha: .35,
+                      ),
                       side: BorderSide(
-                        color: selected
-                            ? colors.primary
-                            : colors.primary.withValues(alpha: .25),
+                        color: colors.primary.withValues(alpha: .25),
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
@@ -1215,6 +1347,7 @@ extension _Composer on _ChatPageState {
                       foldSignal: _trayFold,
                     ),
                   if (!bot) _slashMenu(),
+                  if (!bot) _mentionMenu(),
                   if (!bot) _queuedBar(buffer),
                   _suggestionChips(buffer),
               DecoratedBox(
@@ -1414,7 +1547,7 @@ extension _Composer on _ChatPageState {
       ('camera', 'camera', tr('拍照', 'Camera'),
           blocked ? null : () => _pickImages(source: ImageSource.camera), true),
       if (!bot) ...[
-        ('file', 'at-sign', tr('文件', 'Files'),
+        ('file', 'paperclip', tr('文件', 'Files'),
             ready && _project != null ? _mention : null, true),
         ('command', 'slash', tr('命令', 'Commands'),
             blocked || _editIndex != null ? null : () => runUi(context, _openSlashMenu,
