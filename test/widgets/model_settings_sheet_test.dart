@@ -6,6 +6,7 @@ import 'package:baocode_mobile/link/link_store.dart';
 import 'package:baocode_mobile/state/app_state.dart';
 import 'package:baocode_mobile/theme/app_theme.dart';
 import 'package:baocode_mobile/ui/tasks/model_settings_sheet.dart';
+import 'package:baocode_mobile/ui/widgets/lucide_icon.dart';
 import 'package:baocode_mobile/ui/widgets/scale_slider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -140,10 +141,20 @@ void main() {
     addTearDown(state.dispose);
     await tester.pumpWidget(host(state));
     expect(find.byType(ChoiceChip), findsNothing);
-    expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is LucideIcon && w.name == 'chevron-right',
+      ),
+      findsOneWidget,
+    );
     await expandSettings(tester);
     expect(find.text('推理强度'), findsOneWidget);
-    expect(find.byIcon(Icons.expand_more), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is LucideIcon && w.name == 'chevron-down',
+      ),
+      findsOneWidget,
+    );
     await expandSettings(tester);
     expect(find.byType(ChoiceChip), findsNothing);
     await expandSettings(tester);

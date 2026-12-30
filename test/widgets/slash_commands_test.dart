@@ -1,4 +1,5 @@
 import 'package:baocode_mobile/ui/tasks/slash_commands.dart';
+import 'package:baocode_mobile/ui/widgets/lucide_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -118,6 +119,11 @@ argument-hint: [x]
     );
     expect(find.text('[名字]  重命名对话'), findsOneWidget);
     expect(find.text('项目'), findsOneWidget);
-    expect(find.byIcon(Icons.description_outlined), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is LucideIcon && w.name == 'file-text',
+      ),
+      findsOneWidget,
+    );
   });
 }

@@ -192,8 +192,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('chat-action-album')), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-action-camera')), findsOneWidget);
-    expect(find.byKey(const ValueKey('chat-action-emoji')), findsOneWidget);
-    for (final id in ['file', 'command', 'model', 'mode', 'permission', 'stickers']) {
+    expect(find.byKey(const ValueKey('chat-action-upload-file')), findsOneWidget);
+    for (final id in ['emoji', 'file', 'command', 'model', 'mode', 'permission', 'stickers']) {
       expect(find.byKey(ValueKey('chat-action-$id')), findsNothing);
     }
     expect(find.byKey(const ValueKey('composer-mode')), findsNothing);
