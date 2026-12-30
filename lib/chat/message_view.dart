@@ -61,6 +61,7 @@ class MessageView extends StatelessWidget {
     this.onPreviousMine,
     this.onNextMine,
     this.onOpenSession,
+    this.onQuote,
     this.footer,
     this.showItem = true,
     this.bot,
@@ -76,6 +77,7 @@ class MessageView extends StatelessWidget {
   final bool showMineJump;
   final VoidCallback? onPreviousMine, onNextMine;
   final ValueChanged<String>? onOpenSession;
+  final ValueChanged<String>? onQuote;
   final TurnFooterData? footer;
   final bool showItem;
   final BotRef? bot;
@@ -107,7 +109,7 @@ class MessageView extends StatelessWidget {
                   children: [
                     FooterIconButton(
                       width: 28,
-                      tooltip: state.tr('复制为图片', 'Save as image'),
+                      tooltip: state.tr('导出图片', 'Export image'),
                       onPressed: () => saveReplyAsImage(
                         context,
                         state,
@@ -287,7 +289,7 @@ class MessageView extends StatelessWidget {
       content = _userMessage(context, value);
     } else if (value is AssistantTextItem) {
       // 普通智能体不解释 Bot 标签，也不删除语气或内部标记。
-      content = _prose(value.text);
+      content = _prose(value.text, customSelectionMenu: true);
     } else if (value is ToolCallItem && value.input['sticker'] is String) {
       // A bot's sticker arrives as a tool item carrying the sticker id.
       // Align gives the sticker loose constraints; the message row's tight
@@ -370,14 +372,30 @@ class MessageView extends StatelessWidget {
     );
   }
 
-  Widget _prose(String text, {bool selectable = true}) => ChatMarkdown(
-    state: state,
-    desktopId: desktopId,
-    projectId: projectId,
-    botId: bot?.bot.id,
-    text: text,
-    selectable: selectable,
-  );
+  Widget _prose(
+    String text, {
+    bool selectable = true,
+    bool customSelectionMenu = false,
+  }) {
+    final sessionTitle = state.sessions
+        .where(
+          (ref) => ref.desktopId == desktopId && ref.session.id == sessionId,
+        )
+        .firstOrNull
+        ?.session
+        .title;
+    return ChatMarkdown(
+      state: state,
+      desktopId: desktopId,
+      projectId: projectId,
+      botId: bot?.bot.id,
+      text: text,
+      selectable: selectable,
+      customSelectionMenu: customSelectionMenu && bot == null,
+      sourceTitle: sessionTitle,
+      onQuote: customSelectionMenu && bot == null ? onQuote : null,
+    );
+  }
 
   Widget _fold(
     BuildContext context,
@@ -523,6 +541,29 @@ class MessageView extends StatelessWidget {
                 onNextMine,
               ),
             ],
+            if (value.text.trim().isNotEmpty)
+              action(
+                'forward',
+                state.tr('转发', 'Forward'),
+                () {
+                  final sessionTitle = state.sessions
+                      .where(
+                        (ref) =>
+                            ref.desktopId == desktopId &&
+                            ref.session.id == sessionId,
+                      )
+                      .firstOrNull
+                      ?.session
+                      .title;
+                  showForwardSheet(
+                    context,
+                    state,
+                    desktopId: desktopId,
+                    sourceTitle: sessionTitle ?? '',
+                    snippets: [value.text],
+                  );
+                },
+              ),
             action(
               'copy',
               state.tr('复制', 'Copy'),

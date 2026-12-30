@@ -767,48 +767,79 @@ class _ChatsTabState extends State<ChatsTab> {
         body: mainPane,
       );
     }
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final sidebarWidth = (screenWidth * 0.26).clamp(240.0, 310.0);
-    final filesWidth = (screenWidth * 0.28).clamp(260.0, 340.0);
-    final dividerColor = Theme.of(context).colorScheme.outlineVariant;
+    final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    const sideWidth = 280.0;
+    const paneGap = 8.0;
+    const paneRadius = 18.0;
+    final backdrop = dark
+        ? Color.alphaBlend(
+            Colors.black.withValues(alpha: .28),
+            colors.surfaceContainerLow,
+          )
+        : colors.surfaceContainerLow;
+    final borderColor = colors.outlineVariant.withValues(
+      alpha: dark ? .45 : .65,
+    );
+    Widget paneCard(
+      Widget child, {
+      required Color color,
+      bool bordered = true,
+    }) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(paneRadius),
+        border: bordered ? Border.all(color: borderColor, width: .6) : null,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(paneRadius),
+        child: child,
+      ),
+    );
     return Scaffold(
       key: _scaffold,
+      backgroundColor: backdrop,
       resizeToAvoidBottomInset: false,
-      body: Row(
-        children: [
-          if (_sidebarExpanded)
-            SizedBox(
-              width: sidebarWidth,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  border: Border(
-                    right: BorderSide(color: dividerColor, width: .5),
-                  ),
-                ),
-                child: navigationPane,
-              ),
-            ),
-          Expanded(child: mainPane),
-          if (_filesPanelOpen && project != null)
-            SizedBox(
-              width: filesWidth,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  border: Border(
-                    left: BorderSide(color: dividerColor, width: .5),
-                  ),
-                ),
-                child: FilesPage(
-                  key: ValueKey('side-files-${project.desktopId}-${project.project.id}'),
-                  state: state,
-                  project: project,
-                  onClosePanel: () => setState(() => _filesPanelOpen = false),
+      body: Padding(
+        padding: const EdgeInsets.all(paneGap),
+        child: Row(
+          children: [
+            if (_sidebarExpanded) ...[
+              SizedBox(
+                width: sideWidth,
+                child: paneCard(
+                  navigationPane,
+                  color: Colors.transparent,
+                  bordered: false,
                 ),
               ),
+              const SizedBox(width: paneGap),
+            ],
+            Expanded(
+              child: paneCard(
+                mainPane,
+                color: colors.surface,
+              ),
             ),
-        ],
+            if (_filesPanelOpen && project != null) ...[
+              const SizedBox(width: paneGap),
+              SizedBox(
+                width: sideWidth,
+                child: paneCard(
+                  FilesPage(
+                    key: ValueKey(
+                      'side-files-${project.desktopId}-${project.project.id}',
+                    ),
+                    state: state,
+                    project: project,
+                    onClosePanel: () => setState(() => _filesPanelOpen = false),
+                  ),
+                  color: colors.surfaceContainerLowest,
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

@@ -13,12 +13,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.view.HapticFeedbackConstants
 import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
+import java.io.File
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
@@ -48,6 +51,9 @@ class PlatformBridge(
     private val events = EventChannel(messenger, "local.baocode.mobile/discovery")
     private val liveChannel = MethodChannel(messenger, "local.baocode.mobile/live")
     private val liveActions = EventChannel(messenger, "local.baocode.mobile/live_actions")
+    private val incomingFiles = EventChannel(messenger, "local.baocode.mobile/incoming_files")
+    private var incomingSink: EventChannel.EventSink? = null
+    private var pendingIncomingFile: Map<String, String>? = null
     private val main = Handler(Looper.getMainLooper())
     private val storageWorker = Executors.newSingleThreadExecutor()
     private val storageResults = mutableSetOf<MethodChannel.Result>()
@@ -78,6 +84,15 @@ class PlatformBridge(
 
             override fun onCancel(arguments: Any?) {
                 LiveActivity.eventSink = null
+            }
+        })
+        incomingFiles.setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, sink: EventChannel.EventSink?) {
+                incomingSink = sink
+            }
+
+            override fun onCancel(arguments: Any?) {
+                incomingSink = null
             }
         })
         liveChannel.setMethodCallHandler { call, result ->
@@ -136,6 +151,13 @@ class PlatformBridge(
                 }
                 "permissionMenu" -> showPermissionMenu(call, result)
                 "saveFile" -> saveFile(call, result)
+                "openWithApp" -> openWithApp(call, result)
+                "shareImage" -> shareImage(call, result)
+                "takeIncomingFile" -> {
+                    val file = pendingIncomingFile
+                    pendingIncomingFile = null
+                    result.success(file)
+                }
                 "writeChatClipboard" -> chatClipboard.write(call, result)
                 "readChatClipboard" -> chatClipboard.read(result)
                 "discoveryStart" -> localDiscovery.start(result)
@@ -515,6 +537,132 @@ class PlatformBridge(
         manager.notify(id, builder.build())
     }
 
+    fun handleIncomingIntent(intent: Intent) {
+        storageWorker.execute {
+            val payload = readIncomingFile(intent) ?: return@execute
+            main.post {
+                if (closed) return@post
+                val sink = incomingSink
+                if (sink != null) {
+                    sink.success(payload)
+                } else {
+                    pendingIncomingFile = payload
+                }
+            }
+        }
+    }
+
+    private fun readIncomingFile(intent: Intent): Map<String, String>? {
+        val action = intent.action ?: return null
+        if (action == Intent.ACTION_SEND) {
+            @Suppress("DEPRECATION")
+            val stream = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+            if (stream != null) return readUriText(stream)
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (!sharedText.isNullOrEmpty()) {
+                return mapOf("name" to "shared.md", "text" to sharedText)
+            }
+            return null
+        }
+        if (action == Intent.ACTION_VIEW) {
+            val uri = intent.data ?: return null
+            return readUriText(uri)
+        }
+        return null
+    }
+
+    private fun readUriText(uri: Uri): Map<String, String>? {
+        return try {
+            val name = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null } ?: "document.md"
+            val bytes = activity.contentResolver.openInputStream(uri)?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                var total = 0
+                while (total < MAX_INCOMING_BYTES) {
+                    val read = input.read(buf, 0, minOf(buf.size, MAX_INCOMING_BYTES - total))
+                    if (read <= 0) break
+                    out.write(buf, 0, read)
+                    total += read
+                }
+                out.toByteArray()
+            } ?: return null
+            mapOf("name" to name, "text" to bytes.toString(Charsets.UTF_8))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        if (uri.scheme != "content") return null
+        return try {
+            activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0)?.ifBlank { null } else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun writeSharedFile(name: String, bytes: ByteArray): File {
+        val dir = File(activity.cacheDir, "shared").apply { mkdirs() }
+        // Clean stale shared files older than 24 hours.
+        val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        dir.listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
+        val safeName = name.replace(Regex("""[/\\\x00]"""), "_").ifBlank { "file" }
+        return File(dir, safeName).apply { writeBytes(bytes) }
+    }
+
+    private fun mimeTypeForName(name: String): String {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "md", "markdown", "mdown", "mkd" -> "text/markdown"
+            "html", "htm" -> "text/html"
+            "svg" -> "image/svg+xml"
+            "json" -> "application/json"
+            "pdf" -> "application/pdf"
+            "txt", "log", "yaml", "yml", "toml", "xml", "csv", "dart", "kt", "js", "ts", "py", "go", "rs", "sh" -> "text/plain"
+            else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+        }
+    }
+
+    private fun openWithApp(call: MethodCall, result: MethodChannel.Result) {
+        val name = requiredString(call, "name")
+        val bytes = call.argument<ByteArray>("bytes")
+            ?: throw IllegalArgumentException("Missing bytes")
+        require(bytes.size <= MAX_EXPORT_BYTES) { "File exceeds 8 MiB limit" }
+        val title = call.argument<String>("title") ?: name
+        val file = writeSharedFile(name, bytes)
+        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.shared", file)
+        val mime = mimeTypeForName(name)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        activity.startActivity(Intent.createChooser(intent, title))
+        result.success(null)
+    }
+
+    private fun shareImage(call: MethodCall, result: MethodChannel.Result) {
+        val name = requiredString(call, "name")
+        val bytes = call.argument<ByteArray>("bytes")
+            ?: throw IllegalArgumentException("Missing bytes")
+        require(bytes.size <= MAX_EXPORT_BYTES) { "Image exceeds 8 MiB limit" }
+        val title = call.argument<String>("title") ?: name
+        val file = writeSharedFile(name, bytes)
+        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.shared", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        activity.startActivity(Intent.createChooser(intent, title))
+        result.success(null)
+    }
+
     override fun close() {
         if (closed) return
         closed = true
@@ -523,6 +671,8 @@ class PlatformBridge(
         events.setStreamHandler(null)
         liveChannel.setMethodCallHandler(null)
         liveActions.setStreamHandler(null)
+        incomingFiles.setStreamHandler(null)
+        incomingSink = null
         LiveActivity.eventSink = null
         LiveActivity.clear(activity)
         localDiscovery.close()
@@ -547,6 +697,7 @@ class PlatformBridge(
         const val NOTIFICATION_PERMISSION = 47121
         const val SAVE_DOCUMENT = 47122
         const val MAX_EXPORT_BYTES = 8 * 1024 * 1024
+        const val MAX_INCOMING_BYTES = 5 * 1024 * 1024
         const val NOTIFICATION_CHANNEL = "baocode.mobile.local"
         const val NOTIFICATION_CHANNEL_NAME = "BaoCodeX"
     }

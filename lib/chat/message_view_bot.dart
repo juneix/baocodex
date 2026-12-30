@@ -81,7 +81,7 @@ extension _BotMessage on MessageView {
       context,
       title: state.tr('消息操作', 'Message'),
       closeLabel: state.tr('关闭', 'Close'),
-      size: SheetSize.small,
+      size: SheetSize.medium,
       builder: (sheetContext) => ListView(
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
@@ -94,7 +94,31 @@ extension _BotMessage on MessageView {
               _copy(context, text, images: user ? value.images : const []);
             },
           ),
-          if (!user && sticker == null && text.trim().isNotEmpty)
+          if (sticker == null && text.trim().isNotEmpty && onQuote != null)
+            ListTile(
+              leading: const Icon(Icons.format_quote_outlined, size: 20),
+              title: Text(state.tr('引用', 'Quote')),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                onQuote!(text);
+              },
+            ),
+          if (sticker == null && text.trim().isNotEmpty)
+            ListTile(
+              leading: const LucideIcon('forward', size: 20),
+              title: Text(state.tr('转发', 'Forward')),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                showForwardSheet(
+                  context,
+                  state,
+                  desktopId: desktopId,
+                  sourceTitle: bot?.bot.name ?? '',
+                  snippets: [text],
+                );
+              },
+            ),
+          if (sticker == null && text.trim().isNotEmpty && bot != null)
             ListTile(
               leading: const LucideIcon('bell-ring', size: 20),
               title: Text(state.tr('朗读', 'Read aloud')),
@@ -110,52 +134,8 @@ extension _BotMessage on MessageView {
             ),
           if (sticker == null && text.trim().isNotEmpty)
             ListTile(
-              leading: const LucideIcon('file-text', size: 20),
-              title: Text(state.tr('选择文本', 'Select text')),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                showBottomSheetPanel<void>(
-                  context,
-                  title: state.tr('选择文本', 'Select text'),
-                  closeLabel: state.tr('关闭', 'Close'),
-                  size: SheetSize.medium,
-                  builder: (_) => SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                    child: SelectableText(
-                      text,
-                      style: MobileTheme.messageStyleOf(context),
-                    ),
-                  ),
-                );
-              },
-            ),
-          if (user && onEdit != null)
-            ListTile(
-              leading: const LucideIcon('pencil', size: 20),
-              title: Text(state.tr('编辑重发', 'Edit')),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                onEdit!(value);
-              },
-            ),
-          if (sticker == null && text.trim().isNotEmpty) ...[
-            ListTile(
-              leading: const LucideIcon('forward', size: 20),
-              title: Text(state.tr('转发', 'Forward')),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                showForwardSheet(
-                  context,
-                  state,
-                  desktopId: desktopId,
-                  sourceTitle: bot?.bot.name ?? '',
-                  snippets: [text],
-                );
-              },
-            ),
-            ListTile(
-              leading: const LucideIcon('image-down', size: 20),
-              title: Text(state.tr('复制为图片', 'Save as image')),
+              leading: const LucideIcon('share', size: 20),
+              title: Text(state.tr('分享', 'Share')),
               onTap: () {
                 Navigator.pop(sheetContext);
                 saveReplyAsImage(
@@ -167,7 +147,55 @@ extension _BotMessage on MessageView {
                 );
               },
             ),
-          ],
+          if (sticker == null && text.trim().isNotEmpty)
+            ListTile(
+              leading: const LucideIcon('file-text', size: 20),
+              title: Text(state.tr('选择文本', 'Select text')),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                showBottomSheetPanel<void>(
+                  context,
+                  title: state.tr('选择文本', 'Select text'),
+                  closeLabel: state.tr('关闭', 'Close'),
+                  size: SheetSize.medium,
+                  builder: (selectContext) => SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                    child: SelectableText(
+                      text,
+                      style: MobileTheme.messageStyleOf(context),
+                      contextMenuBuilder: (menuContext, editableTextState) {
+                        final value = editableTextState.textEditingValue;
+                        final sel = value.selection;
+                        final selected = sel.isValid && !sel.isCollapsed
+                            ? value.text.substring(sel.start, sel.end).trim()
+                            : '';
+                        return buildChatSelectionMenu(
+                          context: context,
+                          state: state,
+                          desktopId: desktopId,
+                          anchors: editableTextState.contextMenuAnchors,
+                          snippet: selected.isNotEmpty ? selected : text.trim(),
+                          sourceTitle: bot?.bot.name,
+                          onCopy: () => editableTextState.copySelection(
+                            SelectionChangedCause.toolbar,
+                          ),
+                          onSelectAll: () => editableTextState.selectAll(
+                            SelectionChangedCause.toolbar,
+                          ),
+                          onClear: editableTextState.hideToolbar,
+                          onQuote: onQuote,
+                          onDismissContainer: () {
+                            if (selectContext.mounted) {
+                              Navigator.pop(selectContext);
+                            }
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                );
+              },
+            ),
         ],
       ),
     );

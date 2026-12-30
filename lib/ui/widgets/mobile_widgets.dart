@@ -69,10 +69,48 @@ Future<({Uint8List bytes, String type})?> pickAvatar(
   return (bytes: bytes, type: file.mimeType ?? 'image/jpeg');
 }
 
+/// 平板横屏（>= 840dp）下，将全屏页面的显示区域统一约束为居中最大宽度，
+/// 与对话区保持一致的阅读比例；手机竖屏下直接原样返回。
+Widget tabletCenteredPage(BuildContext context, Widget page) {
+  final width = MediaQuery.sizeOf(context).width;
+  if (width < 840) return page;
+  final colors = Theme.of(context).colorScheme;
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  final backdrop = dark
+      ? Color.alphaBlend(
+          Colors.black.withValues(alpha: .28),
+          colors.surfaceContainerLow,
+        )
+      : colors.surfaceContainerLow;
+  final border = colors.outlineVariant.withValues(alpha: dark ? .4 : .55);
+  return ColoredBox(
+    color: backdrop,
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: MobileSizes.contentMaxWidth,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.symmetric(
+              vertical: BorderSide(color: border, width: .5),
+            ),
+          ),
+          child: page,
+        ),
+      ),
+    ),
+  );
+}
+
 Future<T?> openPage<T>(BuildContext context, Widget page) {
   // 否则返回时焦点回到聊天输入框，键盘会再弹出来；草稿和光标不受影响。
   FocusManager.instance.primaryFocus?.unfocus();
-  return Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => page));
+  return Navigator.of(context).push<T>(
+    MaterialPageRoute(
+      builder: (routeContext) => tabletCenteredPage(routeContext, page),
+    ),
+  );
 }
 
 /// Runs [action] for a control. A failure shows [errorMessage]'s words, never

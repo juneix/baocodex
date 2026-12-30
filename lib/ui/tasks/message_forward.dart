@@ -1,18 +1,22 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:bao_link/bao_link.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:gal/gal.dart';
 
+import '../../chat/chat_clipboard.dart';
 import '../../chat/chat_markdown.dart';
+import '../../platform/file_export.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/bottom_sheet_panel.dart';
 import '../widgets/lucide_icon.dart';
+import '../widgets/mobile_widgets.dart';
+import 'chat_page.dart';
 
-/// 将一条或多条消息转发到指定 Bot 或其他对话（纯移动端编排，复用 `LinkMethods.send`）。
+/// 将一条或多条消息填入目标 Bot 或对话的输入框，避免误触直接发送。
 Future<void> showForwardSheet(
   BuildContext context,
   AppState state, {
@@ -92,33 +96,51 @@ Future<void> showForwardSheet(
     ),
   );
   if (target == null || !context.mounted) return;
-  try {
-    await state.request(desktopId, LinkMethods.send, {
-      if (target.botId != null) 'bot': target.botId,
-      if (target.sessionId != null) 'session': target.sessionId,
-      'text': quoted,
-    });
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            state.tr('已转发至 ${target.name}', 'Forwarded to ${target.name}'),
-          ),
-        ),
-      );
-    }
-  } on Object {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(state.tr('转发失败，请检查电脑连接。', 'Forward failed. Check connection.')),
-        ),
-      );
-    }
-  }
+  final botRef = target.botId == null
+      ? null
+      : state.bots
+            .where((b) => b.desktopId == desktopId && b.bot.id == target.botId)
+            .firstOrNull;
+  final sessionRef = target.sessionId == null
+      ? null
+      : state.sessions
+            .where(
+              (s) =>
+                  s.desktopId == desktopId && s.session.id == target.sessionId,
+            )
+            .firstOrNull;
+  final draftKey = botRef != null
+      ? 'bot:${botRef.bot.id}'
+      : sessionRef?.session.id;
+  if (draftKey == null) return;
+
+  final existing = state.draft(desktopId, draftKey);
+  final nextDraft = existing.trim().isEmpty
+      ? '$quoted\n\n'
+      : '${existing.trimRight()}\n\n$quoted\n\n';
+  await state.setDraft(desktopId, draftKey, nextDraft);
+  if (!context.mounted) return;
+
+  await openPage<void>(
+    context,
+    ChatPage(
+      state: state,
+      desktopId: desktopId,
+      sessionId: botRef != null
+          ? (botRef.bot.session ?? 'bot:${botRef.bot.id}')
+          : sessionRef!.session.id,
+      projectId: sessionRef?.session.project,
+      title: botRef != null
+          ? botRef.bot.name
+          : (sessionRef!.session.title.isEmpty
+                ? state.tr('未命名对话', 'Untitled')
+                : sessionRef.session.title),
+      botId: botRef?.bot.id,
+    ),
+  );
 }
 
-/// 将回复正文渲染成简洁的 Markdown 图片卡片并保存到手机相册。
+/// 将回复正文渲染成简洁的 Markdown 图片卡片，支持复制到剪贴板、分享与保存。
 Future<void> saveReplyAsImage(
   BuildContext context,
   AppState state, {
@@ -127,12 +149,71 @@ Future<void> saveReplyAsImage(
   String desktopId = '',
 }) async {
   final boundaryKey = GlobalKey();
-  final saving = ValueNotifier<bool>(false);
+  final busyAction = ValueNotifier<String?>(null);
+
+  Future<Uint8List?> renderPng() async {
+    final boundary =
+        boundaryKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null) return null;
+    final image = await boundary.toImage(pixelRatio: 2.5);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    return bytes?.buffer.asUint8List();
+  }
+
+  Future<void> runAction(
+    BuildContext sheetContext,
+    String kind,
+    Future<void> Function(Uint8List png) action,
+    String errorText,
+  ) async {
+    if (busyAction.value != null) return;
+    busyAction.value = kind;
+    try {
+      final png = await renderPng();
+      if (png == null) return;
+      await action(png);
+    } on Object {
+      if (sheetContext.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(errorText)),
+        );
+      }
+    } finally {
+      busyAction.value = null;
+    }
+  }
+
   await showBottomSheetPanel<void>(
     context,
-    title: state.tr('复制为图片', 'Save as image'),
+    title: state.tr('导出图片', 'Export image'),
     closeLabel: state.tr('关闭', 'Close'),
     size: SheetSize.large,
+    actions: [
+      ValueListenableBuilder<String?>(
+        valueListenable: busyAction,
+        builder: (sheetContext, busy, _) => IconButton(
+          tooltip: state.tr('分享', 'Share'),
+          onPressed: busy != null
+              ? null
+              : () => runAction(
+                  sheetContext,
+                  'share',
+                  (png) => shareImage(
+                    'baocodex_${DateTime.now().millisecondsSinceEpoch}.png',
+                    png,
+                    title: state.tr('分享图片', 'Share image'),
+                  ),
+                  state.tr('分享失败，请重试。', 'Share failed.'),
+                ),
+          icon: busy == 'share'
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const LucideIcon('share', size: 20),
+        ),
+      ),
+    ],
     builder: (sheetContext) {
       final dark = Theme.of(sheetContext).brightness == Brightness.dark;
       final paper = dark ? const Color(0xFF1E1D1B) : const Color(0xFFFAF6EE);
@@ -186,11 +267,11 @@ Future<void> saveReplyAsImage(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
+                            borderRadius: BorderRadius.circular(5),
                             child: SvgPicture.asset(
                               'assets/icons/baocodex.svg',
-                              width: 15,
-                              height: 15,
+                              width: 20,
+                              height: 20,
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -211,67 +292,94 @@ Future<void> saveReplyAsImage(
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-            child: ValueListenableBuilder<bool>(
-              valueListenable: saving,
-              builder: (_, busy, _) => SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  icon: busy
-                      ? const SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const LucideIcon('image-down', size: 18),
-                  label: Text(state.tr('保存到相册', 'Save to gallery')),
-                  onPressed: busy
-                      ? null
-                      : () async {
-                          saving.value = true;
-                          try {
-                            final boundary =
-                                boundaryKey.currentContext?.findRenderObject()
-                                    as RenderRepaintBoundary?;
-                            if (boundary == null) return;
-                            final image = await boundary.toImage(
-                              pixelRatio: 2.5,
-                            );
-                            final bytes = await image.toByteData(
-                              format: ui.ImageByteFormat.png,
-                            );
-                            if (bytes == null) return;
-                            await Gal.putImageBytes(
-                              bytes.buffer.asUint8List(),
-                              name:
-                                  'baocodex_${DateTime.now().millisecondsSinceEpoch}',
-                            );
-                            if (sheetContext.mounted) {
-                              Navigator.pop(sheetContext);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    state.tr('已保存到相册', 'Saved to gallery'),
-                                  ),
-                                ),
-                              );
-                            }
-                          } on Object {
-                            if (sheetContext.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    state.tr(
-                                      '保存失败，请检查相册权限。',
-                                      'Save failed.',
+            child: ValueListenableBuilder<String?>(
+              valueListenable: busyAction,
+              builder: (_, busy, _) => Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: OutlinedButton.icon(
+                      icon: busy == 'copy'
+                          ? const SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const LucideIcon('clipboard-copy', size: 17),
+                      label: Text(state.tr('复制', 'Copy')),
+                      onPressed: busy != null
+                          ? null
+                          : () => runAction(
+                              sheetContext,
+                              'copy',
+                              (png) async {
+                                await ChatClipboard.copyImage(
+                                  png,
+                                  name:
+                                      'baocodex_${DateTime.now().millisecondsSinceEpoch}.png',
+                                  type: 'image/png',
+                                );
+                                if (sheetContext.mounted) {
+                                  Navigator.pop(sheetContext);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        state.tr(
+                                          '已复制图片到剪贴板',
+                                          'Image copied to clipboard',
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ),
-                              );
-                            }
-                          } finally {
-                            saving.value = false;
-                          }
-                        },
-                ),
+                                  );
+                                }
+                              },
+                              state.tr('复制失败，请重试。', 'Copy failed.'),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 3,
+                    child: FilledButton.icon(
+                      icon: busy == 'save'
+                          ? const SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const LucideIcon('image-down', size: 18),
+                      label: Text(state.tr('保存', 'Save')),
+                      onPressed: busy != null
+                          ? null
+                          : () => runAction(
+                              sheetContext,
+                              'save',
+                              (png) async {
+                                await Gal.putImageBytes(
+                                  png,
+                                  name:
+                                      'baocodex_${DateTime.now().millisecondsSinceEpoch}',
+                                );
+                                if (sheetContext.mounted) {
+                                  Navigator.pop(sheetContext);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        state.tr(
+                                          '已保存到相册',
+                                          'Saved to gallery',
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                              state.tr(
+                                '保存失败，请检查相册权限。',
+                                'Save failed.',
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -279,5 +387,5 @@ Future<void> saveReplyAsImage(
       );
     },
   );
-  saving.dispose();
+  busyAction.dispose();
 }

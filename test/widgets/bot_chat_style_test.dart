@@ -220,24 +220,17 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('点编辑重发先关菜单再回调，点外面只关闭', (tester) async {
-      UserMessageItem? edited;
-      await open(
-        tester,
-        alignment: Alignment.center,
-        onEdit: (item) => edited = item,
-      );
+    testWidgets('自己发的气泡使用统一操作菜单，不含编辑重发，点外面关闭', (tester) async {
+      await open(tester, alignment: Alignment.center);
+      expect(find.text('复制'), findsOneWidget);
+      expect(find.text('转发'), findsOneWidget);
+      expect(find.text('朗读'), findsOneWidget);
+      expect(find.text('分享'), findsOneWidget);
+      expect(find.text('选择文本'), findsOneWidget);
+      expect(find.text('编辑重发'), findsNothing);
       await tester.tapAt(const Offset(4, 4));
       await tester.pumpAndSettle();
-      expect(find.text('编辑重发'), findsNothing);
-      expect(edited, isNull);
-
-      await tester.longPress(find.byKey(const ValueKey('bot-user-bubble')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('编辑重发'));
-      await tester.pumpAndSettle();
-      expect(find.text('编辑重发'), findsNothing);
-      expect(edited?.text, '你好');
+      expect(find.text('消息操作'), findsNothing);
     });
   });
   testWidgets('Bot说话分成独立气泡，卡片旁白保留且不显示标签', (tester) async {

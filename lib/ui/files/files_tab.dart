@@ -606,6 +606,7 @@ enum _FileAction {
   jump,
   larger,
   smaller,
+  openWith,
   copyPath,
   copyContent,
   download,
@@ -800,6 +801,12 @@ class _FileViewerPageState extends State<FileViewerPage> {
           enabled: size > 10,
         ),
       ],
+      item(
+        _FileAction.openWith,
+        Icons.open_in_new,
+        state.tr('用其他应用打开', 'Open with another app'),
+        enabled: !_downloading && state.isOnline(widget.project.desktopId),
+      ),
       item(_FileAction.copyPath, Icons.link, state.tr('复制路径', 'Copy path')),
       if (text != null)
         item(
@@ -824,12 +831,38 @@ class _FileViewerPageState extends State<FileViewerPage> {
         setState(() => _fontSize = (size + 2).clamp(10, 24).toDouble());
       case _FileAction.smaller:
         setState(() => _fontSize = (size - 2).clamp(10, 24).toDouble());
+      case _FileAction.openWith:
+        await _openWith();
       case _FileAction.copyPath:
         await _copy(widget.path);
       case _FileAction.copyContent:
         if (text != null) await _copy(text);
       case _FileAction.download:
         await _download();
+    }
+  }
+
+  Future<void> _openWith() async {
+    if (_downloading) return;
+    setState(() => _downloading = true);
+    try {
+      await runUi(context, () async {
+        final result = await widget.state.request(
+          widget.project.desktopId,
+          LinkMethods.download,
+          {'project': widget.project.project.id, 'path': widget.path},
+        );
+        if (!mounted) return;
+        final bytes = decodeFileDownload(result);
+        final name = widget.path.split('/').last;
+        await openWithApp(
+          name,
+          bytes,
+          title: widget.state.tr('用其他应用打开', 'Open with'),
+        );
+      }, errorMessage: (error) => userMessage(widget.state, error));
+    } finally {
+      if (mounted) setState(() => _downloading = false);
     }
   }
 

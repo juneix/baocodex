@@ -10,3 +10,5 @@ import androidx.core.content.FileProvider
 class UpdateFileProvider : FileProvider()
 
 class ClipboardFileProvider : FileProvider()
+
+class SharedFileProvider : FileProvider()

@@ -699,9 +699,27 @@ extension _History on _ChatPageState {
                   desktopId: widget.desktopId,
                   sessionId: id,
                 ),
-                onEdit: ready && !buffer.loadingEarlier
+                onEdit: widget.botId == null && ready && !buffer.loadingEarlier
                     ? (item) => _edit(index, item)
                     : null,
+                onQuote: (snippet) {
+                        final quoted = snippet
+                            .split('\n')
+                            .map((line) => '> $line')
+                            .join('\n');
+                        final current = _composer.text;
+                        final next = current.trim().isEmpty
+                            ? '$quoted\n\n'
+                            : '${current.trimRight()}\n\n$quoted\n\n';
+                        _composer.value = TextEditingValue(
+                          text: next,
+                          selection: TextSelection.collapsed(
+                            offset: next.length,
+                          ),
+                        );
+                        _draftChanged();
+                        _composerFocus.requestFocus();
+                      },
               );
               if (!showTime) return message;
               final now = DateUtils.dateOnly(DateTime.now());

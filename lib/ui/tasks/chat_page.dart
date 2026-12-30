@@ -209,7 +209,11 @@ class _ChatPageState extends State<ChatPage> {
   final _mentions = <String>{};
   Timer? _draftTimer;
   bool _sending = false, _commandBusy = false, _picking = false, _polishing = false;
+  bool _rightPanelOpen = false;
   String? _polishId;
+
+  bool get _inlineRightPane =>
+      widget.onToggleFiles != null && widget.botId == null;
 
   /// The conversation has been asked for once: an empty one is empty, not
   /// still on its way.
@@ -663,10 +667,19 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  /// 左滑和右上角「更多」都打开同一个右侧会话抽屉。
+  /// 手机上打开覆盖式右侧抽屉；平板上直接平铺展开/收起第三栏，不覆盖对话区。
   void _openSessionPanel() {
     _composerFocus.unfocus();
     _closeAdd();
+    if (_inlineRightPane) {
+      if (widget.filesPanelOpen) {
+        widget.onToggleFiles!();
+        setState(() => _rightPanelOpen = true);
+      } else {
+        setState(() => _rightPanelOpen = !_rightPanelOpen);
+      }
+      return;
+    }
     _scaffold.currentState?.openEndDrawer();
   }
 
@@ -726,6 +739,7 @@ class _ChatPageState extends State<ChatPage> {
     switch (action) {
       case 'files':
         if (widget.onToggleFiles != null) {
+          if (_rightPanelOpen) setState(() => _rightPanelOpen = false);
           widget.onToggleFiles!();
           return;
         }
@@ -813,14 +827,26 @@ class _ChatPageState extends State<ChatPage> {
 
   /// 右侧会话抽屉：上半是快捷入口，下半是会话操作。点一行先关抽屉，
   /// 再交给既有的 [_sessionMenu]，业务逻辑不在这里重写。
-  Widget _sessionDrawer(BuildContext context, SessionBuffer buffer) {
+  Widget _sessionDrawer(BuildContext context, SessionBuffer buffer) => Drawer(
+    key: const ValueKey('session-drawer'),
+    width: MediaQuery.sizeOf(context).width * .8,
+    child: _sessionPaneContent(context, buffer, inline: false),
+  );
+
+  Widget _sessionPaneContent(
+    BuildContext context,
+    SessionBuffer buffer, {
+    required bool inline,
+  }) {
     final colors = Theme.of(context).colorScheme;
     final running = buffer.tasks.any((task) => task.status == 'running');
     final canNew = _project != null || widget.onNewConversation != null;
     void run(String action) {
-      // 用 Scaffold 的 API 关抽屉；Navigator.pop 会退掉整页。错误提示
-      // 挂在页面自己的 context 上，抽屉关掉后仍然有效。
-      _scaffold.currentState?.closeEndDrawer();
+      if (!inline) {
+        // 用 Scaffold 的 API 关抽屉；Navigator.pop 会退掉整页。错误提示
+        // 挂在页面自己的 context 上，抽屉关掉后仍然有效。
+        _scaffold.currentState?.closeEndDrawer();
+      }
       runUi(this.context, () => _sessionMenu(action));
     }
 
@@ -845,12 +871,9 @@ class _ChatPageState extends State<ChatPage> {
       onTap: enabled ? () => run(key) : null,
     );
 
-    return Drawer(
-      key: const ValueKey('session-drawer'),
-      width: MediaQuery.sizeOf(context).width * .8,
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
@@ -983,7 +1006,6 @@ class _ChatPageState extends State<ChatPage> {
               ),
           ],
         ),
-      ),
     );
   }
 
@@ -1312,7 +1334,7 @@ class _ChatPageState extends State<ChatPage> {
         return Scaffold(
           key: _scaffold,
           appBar: _appBar(context, buffer, bot),
-          endDrawer: widget.botId == null
+          endDrawer: widget.botId == null && !_inlineRightPane
               ? _sessionDrawer(context, buffer)
               : null,
           // 手势由正文里的 GestureDetector 统一触发，避免和右侧抽屉的边缘
@@ -1320,7 +1342,10 @@ class _ChatPageState extends State<ChatPage> {
           endDrawerEnableOpenDragGesture: false,
           // What was running is only last known once disconnected: nothing
           // animates as if it were still at work.
-          body: TickerMode(
+          body: Row(
+            children: [
+              Expanded(
+                child: TickerMode(
             enabled: _online,
             child: SafeArea(
               top: false,
@@ -1406,7 +1431,9 @@ class _ChatPageState extends State<ChatPage> {
                           if (!wide) return inner;
                           return Center(
                             child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 720),
+                              constraints: const BoxConstraints(
+                                maxWidth: MobileSizes.contentMaxWidth,
+                              ),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 24),
                                 child: inner,
@@ -1467,10 +1494,54 @@ class _ChatPageState extends State<ChatPage> {
                               },
                       ),
                     ),
-                  _composerView(buffer, ready),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final composer = _composerView(buffer, ready);
+                      if (constraints.maxWidth < 760) return composer;
+                      return Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: MobileSizes.contentMaxWidth,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: composer,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
+          ),
+              ),
+              if (_inlineRightPane && _rightPanelOpen && !widget.filesPanelOpen) ...[
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 280,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant
+                            .withValues(alpha: .55),
+                        width: .6,
+                      ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Material(
+                        key: const ValueKey('session-drawer'),
+                        color: Colors.transparent,
+                        child: _sessionPaneContent(context, buffer, inline: true),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         );
       },

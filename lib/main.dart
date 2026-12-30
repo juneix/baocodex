@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_licenses.dart';
@@ -8,8 +9,10 @@ import 'chat/widgets/pixel_loader.dart';
 import 'link/link_store.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
+import 'ui/files/local_file_preview.dart';
 import 'ui/home_shell.dart';
 import 'ui/widgets/lucide_icon.dart';
+import 'ui/widgets/mobile_widgets.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -64,17 +67,53 @@ class MobileApp extends StatefulWidget {
 
 class _MobileAppState extends State<MobileApp> with WidgetsBindingObserver {
   final _themes = MobileThemeCache();
+  final _navigatorKey = GlobalKey<NavigatorState>();
+  StreamSubscription<Object?>? _incomingSub;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _listenIncomingFiles();
     // Paired already: the system is asked, once, to let the app notify.
     unawaited(
       widget.state.initialize().then(
         (_) => widget.state.askNotificationsOnce(),
       ),
     );
+  }
+
+  void _listenIncomingFiles() {
+    _incomingSub = const EventChannel('local.baocode.mobile/incoming_files')
+        .receiveBroadcastStream()
+        .listen(_handleIncomingFile, onError: (Object _) {});
+    unawaited(
+      const MethodChannel('local.baocode.mobile/platform')
+          .invokeMethod<Object?>('takeIncomingFile')
+          .then(_handleIncomingFile, onError: (Object _) {}),
+    );
+  }
+
+  void _handleIncomingFile(Object? payload) {
+    if (payload is! Map) return;
+    final name = payload['name'];
+    final text = payload['text'];
+    if (name is! String || text is! String) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _navigatorKey.currentState?.push(
+        MaterialPageRoute<void>(
+          builder: (routeContext) => tabletCenteredPage(
+            routeContext,
+            LocalFilePreviewPage(
+              state: widget.state,
+              name: name,
+              text: text,
+            ),
+          ),
+        ),
+      );
+    });
   }
 
   @override
@@ -85,6 +124,7 @@ class _MobileAppState extends State<MobileApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    unawaited(_incomingSub?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     widget.state.dispose();
     super.dispose();
@@ -101,6 +141,7 @@ class _MobileAppState extends State<MobileApp> with WidgetsBindingObserver {
         messageScale: state.settings.textScale,
       );
       return MaterialApp(
+        navigatorKey: _navigatorKey,
         title: 'BaoCodeX',
         debugShowCheckedModeBanner: false,
         theme: themes.light,

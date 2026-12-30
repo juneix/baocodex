@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../theme/code_highlight.dart';
+import '../ui/tasks/message_forward.dart';
 import 'ansi_text.dart';
 import 'markdown/code_citation.dart';
 import 'markdown/file_link.dart';
@@ -22,11 +23,16 @@ class ChatMarkdown extends StatefulWidget {
     this.projectId,
     this.botId,
     this.selectable = true,
+    this.customSelectionMenu = false,
+    this.sourceTitle,
+    this.onQuote,
   });
   final AppState state;
   final String desktopId, text;
-  final String? projectId, botId;
+  final String? projectId, botId, sourceTitle;
   final bool selectable;
+  final bool customSelectionMenu;
+  final ValueChanged<String>? onQuote;
 
   @override
   State<ChatMarkdown> createState() => _ChatMarkdownState();
@@ -38,6 +44,7 @@ class _ChatMarkdownState extends State<ChatMarkdown> {
   String? get projectId => widget.projectId;
   bool get _hasFiles => projectId != null || widget.botId != null;
   final _links = <String, TapGestureRecognizer>{};
+  String _selectedText = '';
   late MarkdownOptions _options;
 
   @override
@@ -143,9 +150,110 @@ class _ChatMarkdownState extends State<ChatMarkdown> {
       root: root,
       onOpen: _hasFiles ? _openCitation : null,
       colorizeBlock: _colorizeBlock,
-      child: widget.selectable ? SelectionArea(child: markdown) : markdown,
+      child: widget.selectable
+          ? SelectionArea(
+              onSelectionChanged: widget.customSelectionMenu
+                  ? (content) => _selectedText = content?.plainText ?? ''
+                  : null,
+              contextMenuBuilder: widget.customSelectionMenu
+                  ? _buildSelectionMenu
+                  : null,
+              child: markdown,
+            )
+          : markdown,
     );
   }
+
+  Widget _buildSelectionMenu(
+    BuildContext context,
+    SelectableRegionState selectableRegionState,
+  ) => buildChatSelectionMenu(
+    context: this.context,
+    state: state,
+    desktopId: desktopId,
+    anchors: selectableRegionState.contextMenuAnchors,
+    snippet: _selectedText.trim().isNotEmpty
+        ? _selectedText.trim()
+        : widget.text.trim(),
+    sourceTitle: widget.sourceTitle,
+    onCopy: () =>
+        selectableRegionState.copySelection(SelectionChangedCause.toolbar),
+    onSelectAll: () =>
+        selectableRegionState.selectAll(SelectionChangedCause.toolbar),
+    onClear: selectableRegionState.clearSelection,
+    onQuote: widget.onQuote,
+  );
+}
+
+/// 编程对话与 Bot「选择文本」共用的自定义选中菜单：复制 / 全选 / 引用 / 转发 / 分享。
+Widget buildChatSelectionMenu({
+  required BuildContext context,
+  required AppState state,
+  required String desktopId,
+  required TextSelectionToolbarAnchors anchors,
+  required String snippet,
+  String? sourceTitle,
+  required VoidCallback onCopy,
+  required VoidCallback onSelectAll,
+  required VoidCallback onClear,
+  ValueChanged<String>? onQuote,
+  VoidCallback? onDismissContainer,
+}) {
+  void dismiss() {
+    onClear();
+    onDismissContainer?.call();
+  }
+
+  final items = <ContextMenuButtonItem>[
+    ContextMenuButtonItem(
+      label: state.tr('复制', 'Copy'),
+      onPressed: onCopy,
+    ),
+    ContextMenuButtonItem(
+      label: state.tr('全选', 'Select all'),
+      onPressed: onSelectAll,
+    ),
+    if (onQuote != null && snippet.isNotEmpty)
+      ContextMenuButtonItem(
+        label: state.tr('引用', 'Quote'),
+        onPressed: () {
+          dismiss();
+          onQuote(snippet);
+        },
+      ),
+    if (snippet.isNotEmpty)
+      ContextMenuButtonItem(
+        label: state.tr('转发', 'Forward'),
+        onPressed: () {
+          dismiss();
+          showForwardSheet(
+            context,
+            state,
+            desktopId: desktopId,
+            sourceTitle: sourceTitle ?? '',
+            snippets: [snippet],
+          );
+        },
+      ),
+    if (snippet.isNotEmpty)
+      ContextMenuButtonItem(
+        label: state.tr('分享', 'Share'),
+        onPressed: () {
+          dismiss();
+          saveReplyAsImage(
+            context,
+            state,
+            text: snippet,
+            title: sourceTitle,
+            desktopId: desktopId,
+          );
+        },
+      ),
+  ];
+  return AdaptiveTextSelectionToolbar.buttonItems(
+    anchors: anchors,
+    buttonItems: items,
+  );
 }
 
 class CodePanel extends StatelessWidget {

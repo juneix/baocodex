@@ -51,3 +51,37 @@ Future<bool> saveFile(String name, Uint8List bytes) async {
   if (saved == null) throw const FormatException('未收到文件保存结果');
   return saved;
 }
+
+Future<void> openWithApp(
+  String name,
+  Uint8List bytes, {
+  String? title,
+}) async {
+  if (name.trim().isEmpty ||
+      name == '.' ||
+      name == '..' ||
+      name.contains(RegExp(r'[/\\\x00]'))) {
+    throw const FormatException('文件名无效');
+  }
+  if (bytes.length > LinkLimits.download) {
+    throw const DownloadTooLargeException();
+  }
+  await const MethodChannel('local.baocode.mobile/platform').invokeMethod<void>(
+    'openWithApp',
+    {'name': name, 'bytes': bytes, if (title != null) 'title': title},
+  );
+}
+
+Future<void> shareImage(
+  String name,
+  Uint8List bytes, {
+  String? title,
+}) async {
+  if (bytes.length > LinkLimits.download) {
+    throw const DownloadTooLargeException();
+  }
+  await const MethodChannel('local.baocode.mobile/platform').invokeMethod<void>(
+    'shareImage',
+    {'name': name, 'bytes': bytes, if (title != null) 'title': title},
+  );
+}

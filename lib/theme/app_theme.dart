@@ -79,6 +79,9 @@ abstract final class MobileSizes {
   /// 可点控件与单行条目最小高度。
   static const control = 48.0;
 
+  /// 平板横屏等宽屏场景下，单栏主内容与全屏子页面的居中最大宽度。
+  static const contentMaxWidth = 720.0;
+
   /// 文字按钮看到的高度；点击区域仍是 [control]。
   static const button = 36.0;
 

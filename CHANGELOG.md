@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Improves tablet three-pane layout and centered page reading width.
+- Refines message selection and Bot menus, and forwards into the draft composer.
+- Adds share and copy-to-clipboard to image export.
+- Adds "Open with" and offline preview for external files.
+
 ## 1.1.10
 
 - Fixes tablet top-right button opening the full session drawer and locks circular glass buttons.

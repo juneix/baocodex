@@ -72,6 +72,7 @@ Future<T?> showBottomSheetPanel<T>(
   required String title,
   required String closeLabel,
   required WidgetBuilder builder,
+  List<Widget> actions = const [],
   SheetSize size = SheetSize.large,
 }) => showBottomSheetSurface<T>(
   context,
@@ -95,6 +96,7 @@ Future<T?> showBottomSheetPanel<T>(
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
+            ...actions,
             IconButton(
               tooltip: closeLabel,
               onPressed: () => Navigator.pop(context),
