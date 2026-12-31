@@ -104,14 +104,6 @@ abstract final class LinkMethods {
   /// before held-queue support.
   static const setQueuedHeld = 'setQueuedHeld';
 
-  /// `{"text", "session"?, "project"?, "id"?}` -> `{"text"}`: polishes [text]
-  /// into a clearer, more specific prompt using the desktop's auxiliary model.
-  /// `id` lets [cancelPolishPrompt] stop an in-flight request.
-  static const polishPrompt = 'polishPrompt';
-
-  /// `{"id"}`: cancels an in-flight [polishPrompt] request for `id`.
-  static const cancelPolishPrompt = 'cancelPolishPrompt';
-
   /// `{"session", "request", "answer"}`: answers what the agent asked (see
   /// [LinkSessionUpdate.interaction]).
   static const answer = 'answer';
