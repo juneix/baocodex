@@ -529,7 +529,7 @@ void main() {
     final state = _EmptyState();
     addTearDown(state.dispose);
     await _mount(tester, state);
-    expect(find.text('正在连接 在线电脑…'), findsOneWidget);
+    expect(find.text('正在连接电脑'), findsOneWidget);
     state.linkState = DesktopLinkStatus.offline;
     state.notifyListeners();
     await tester.pump();

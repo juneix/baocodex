@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'connection.dart';
@@ -436,7 +437,15 @@ class LinkPeer {
     if (method == LinkMethods.close && params['session'] is String) {
       mirror?.closed(params['session']! as String);
     }
-    _write(_control, {'id': id, 'm': method, 'p': params});
+    _write(_control, {'id': id, 'm': method, 'p': params}).catchError(
+      (Object error, StackTrace stack) {
+        if (_pending.remove(id) case final waiting?) {
+          if (!waiting.completer.isCompleted) {
+            waiting.completer.completeError(error, stack);
+          }
+        }
+      },
+    );
     return pending.completer.future.timeout(
       timeout,
       onTimeout: () {
@@ -470,24 +479,33 @@ class LinkPeer {
     Map<String, Object?> params,
     Duration timeout,
   ) async {
-    final stream = await connection.open();
+    LinkStream? stream;
+    var timedOut = false;
+    final work = () async {
+      final opened = await connection.open();
+      if (timedOut) {
+        opened.reset();
+        throw TimeoutException('$method took too long', timeout);
+      }
+      stream = opened;
+      await _write(opened, {'id': 0, 'm': method, 'p': params});
+      unawaited(opened.finish().catchError((Object _) {}));
+      final message = await opened.messages.first;
+      return switch (_decode(message)) {
+        {'e': {'c': final String code, 'm': final String text}} =>
+          throw LinkRemoteException(code, text),
+        final Map<String, Object?> answer => answer['r'],
+        _ => throw const LinkRemoteException('failed', 'Bad answer'),
+      };
+    }();
     try {
-      return await () async {
-        _write(stream, {'id': 0, 'm': method, 'p': params});
-        unawaited(stream.finish().catchError((Object _) {}));
-        final message = await stream.messages.first;
-        return switch (_decode(message)) {
-          {'e': {'c': final String code, 'm': final String text}} =>
-            throw LinkRemoteException(code, text),
-          final Map<String, Object?> answer => answer['r'],
-          _ => throw const LinkRemoteException('failed', 'Bad answer'),
-        };
-      }().timeout(timeout);
+      return await work.timeout(timeout);
     } on StateError {
       // Ended with no answer.
       throw const LinkClosedException('no answer');
     } on TimeoutException {
-      stream.reset();
+      timedOut = true;
+      stream?.reset();
       throw TimeoutException('$method took too long', timeout);
     }
   }
@@ -505,7 +523,7 @@ class LinkPeer {
     final stream = await connection.open();
     final messages = StreamIterator(stream.messages);
     try {
-      _write(stream, {'id': 0, 'm': method, 'p': params});
+      await _write(stream, {'id': 0, 'm': method, 'p': params});
       unawaited(stream.finish().catchError((Object _) {}));
       if (!await messages.moveNext().timeout(timeout)) {
         throw const LinkClosedException('no answer');
@@ -738,12 +756,15 @@ class LinkPeer {
 
   /// Tells the other end [name]; completes once handed to the stream
   /// (subject to its flow control).
-  Future<void> emit(String name, [Object? data]) =>
-      isClosed ? Future.value() : _write(_control, {'ev': name, 'p': data});
+  Future<void> emit(String name, [Object? data]) => isClosed
+      ? Future.value()
+      : _write(_control, {'ev': name, 'p': data}).catchError((Object _) => _end());
 
-  Future<void> _write(LinkStream stream, Map<String, Object?> message) => stream
-      .send(Uint8List.fromList(utf8.encode(jsonEncode(message))))
-      .catchError((Object _) {});
+  Future<void> _write(LinkStream stream, Map<String, Object?> message) =>
+      stream.send(Uint8List.fromList(utf8.encode(jsonEncode(message))));
+
+  static const _backgroundDecodeBytes = 256 * 1024;
+  Future<void> _decodeQueue = Future.value();
 
   static Object? _decode(Uint8List bytes) {
     try {
@@ -754,7 +775,19 @@ class LinkPeer {
   }
 
   void _receive(Uint8List bytes) {
-    final message = _decode(bytes);
+    if (bytes.length >= _backgroundDecodeBytes) {
+      final data = TransferableTypedData.fromList([bytes]);
+      _decodeQueue = _decodeQueue
+          .then((_) => Isolate.run(() => _decode(data.materialize().asUint8List())))
+          .then(_handleMessage, onError: (Object _) {});
+      return;
+    }
+    _decodeQueue = _decodeQueue
+        .then((_) => _handleMessage(_decode(bytes)), onError: (Object _) {});
+  }
+
+  void _handleMessage(Object? message) {
+    if (isClosed) return;
     switch (message) {
       case {'ev': final String name}:
         _event(name, message['p']);
@@ -770,7 +803,7 @@ class LinkPeer {
                       'e': {'c': 'failed', 'm': 'Pieces on the control stream'},
                     }
                   : answer,
-            });
+            }).catchError((Object _) => _end());
           }),
         );
       case {
@@ -925,7 +958,7 @@ class LinkPeer {
         // Fewer than said: given up, for the other end to see it cut short.
         if (sent != pieces.size) throw StateError('$sent of ${pieces.size}');
       } else {
-        _write(stream, {'id': 0, ...answer});
+        await _write(stream, {'id': 0, ...answer});
       }
       await stream.finish();
     } on Object {
