@@ -109,6 +109,7 @@ Future<void> _openNewConversation(
         state: state,
         desktopId: project.desktopId,
         projectId: project.project.id,
+        title: state.tr('新对话', 'New conversation'),
         onSwitchProject: (anchor) async {
           final picked = await pickProject(anchor, state, current: project);
           if (picked == null || !anchor.mounted) return;
