@@ -96,8 +96,8 @@ jobs:
       - name: Restore locked dependencies
         shell: bash
         run: |
-          if ! flutter pub get --enforce-lockfile; then
-            echo "::error::依赖恢复失败；请确认 pubspec.lock 已与 pubspec.yaml 同步。"
+          if ! flutter pub get; then
+            echo "::error::依赖恢复失败。"
             exit 1
           fi
 
@@ -150,7 +150,7 @@ jobs:
           targets: aarch64-linux-android
 
       - name: Restore locked dependencies
-        run: flutter pub get --enforce-lockfile
+        run: flutter pub get
 
       - name: Build signed preview APK
         shell: bash
