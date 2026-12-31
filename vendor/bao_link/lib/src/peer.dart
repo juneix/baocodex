@@ -774,11 +774,15 @@ class LinkPeer {
     }
   }
 
+  static Future<Object?> _decodeInBackground(Uint8List bytes) {
+    final data = TransferableTypedData.fromList([bytes]);
+    return Isolate.run(() => _decode(data.materialize().asUint8List()));
+  }
+
   void _receive(Uint8List bytes) {
     if (bytes.length >= _backgroundDecodeBytes) {
-      final data = TransferableTypedData.fromList([bytes]);
       _decodeQueue = _decodeQueue
-          .then((_) => Isolate.run(() => _decode(data.materialize().asUint8List())))
+          .then((_) => _decodeInBackground(bytes))
           .then(_handleMessage, onError: (Object _) {});
       return;
     }
