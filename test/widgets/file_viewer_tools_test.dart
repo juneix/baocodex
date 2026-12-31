@@ -95,14 +95,15 @@ void main() {
     for (final text in [
       '自动换行',
       '跳到行',
-      '放大字号',
-      '缩小字号',
+      '字号',
       '复制路径',
       '复制内容',
       '下载文件',
     ]) {
       expect(find.text(text), findsOneWidget);
     }
+    expect(find.byTooltip('放大字号'), findsOneWidget);
+    expect(find.byTooltip('缩小字号'), findsOneWidget);
     await tester.tap(find.text('自动换行'));
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsNothing);
@@ -225,7 +226,7 @@ void main() {
     addTearDown(state.dispose);
     await _pump(tester, state, path: 'test.txt');
     await _menu(tester);
-    await tester.tap(find.text('放大字号'));
+    await tester.tap(find.byTooltip('放大字号'));
     await tester.pumpAndSettle();
     final body = tester.widget<Text>(
       find.byKey(const ValueKey('file-source-text-1')),
@@ -233,7 +234,7 @@ void main() {
     expect(body.style!.fontSize, 16);
     expect(state.settings.codeFontSize, 14);
     await _menu(tester);
-    await tester.tap(find.text('缩小字号'));
+    await tester.tap(find.byTooltip('缩小字号'));
     await tester.pumpAndSettle();
     expect(
       tester

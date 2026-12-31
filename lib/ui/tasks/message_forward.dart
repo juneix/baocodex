@@ -588,7 +588,10 @@ Future<void> saveReplyAsImage(
                         const SizedBox(height: 14),
                       ],
                       DefaultTextStyle.merge(
-                        style: TextStyle(color: ink, fontSize: 14, height: 1.55),
+                        style: Theme.of(sheetContext)
+                            .textTheme
+                            .bodyMedium
+                            ?.copyWith(color: ink, height: 1.55),
                         child: ChatMarkdown(
                           state: state,
                           desktopId: desktopId,

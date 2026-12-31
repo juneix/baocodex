@@ -97,8 +97,27 @@ Future<void> _openNewConversation(
 ) => runUi(context, () async {
   await state.rememberProject(project);
   if (!context.mounted) return;
-  Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
-  ChatsTab.openNew(state, project);
+  if (ChatsTab._hasOpenListener(state)) {
+    Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+    ChatsTab.openNew(state, project);
+    return;
+  }
+  final navigator = Navigator.of(context, rootNavigator: true);
+  await navigator.pushAndRemoveUntil<void>(
+    MaterialPageRoute(
+      builder: (_) => ChatPage(
+        state: state,
+        desktopId: project.desktopId,
+        projectId: project.project.id,
+        onSwitchProject: (anchor) async {
+          final picked = await pickProject(anchor, state, current: project);
+          if (picked == null || !anchor.mounted) return;
+          await _openNewConversation(anchor, state, picked);
+        },
+      ),
+    ),
+    (route) => route.isFirst && route is! PageRoute ? true : false,
+  );
 });
 
 /// The projects of [current]'s desktop to start a conversation in, from the
@@ -183,6 +202,10 @@ class ChatsTab extends StatefulWidget {
   _openRequestOf(AppState state) =>
       _openRequests[state] ??=
           ValueNotifier<({SessionRef? session, ProjectRef? project})?>(null);
+
+  static bool _hasOpenListener(AppState state) =>
+      // ignore: invalid_use_of_protected_member
+      _openRequests[state]?.hasListeners ?? false;
 
   /// 通知主界面直接切换到指定会话（保留完整顶栏、新对话与左右滑手势）。
   static void openSession(AppState state, SessionRef ref) {
