@@ -233,7 +233,6 @@ void main() {
     );
     expect(body.style!.fontSize, 16);
     expect(state.settings.codeFontSize, 14);
-    await _menu(tester);
     await tester.tap(find.byTooltip('缩小字号'));
     await tester.pumpAndSettle();
     expect(
