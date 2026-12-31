@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bao_link/bao_link.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
@@ -34,11 +35,100 @@ class QuotaController extends ChangeNotifier {
   bool get unsupported => _unsupported;
   bool get hasCache => _providers.isNotEmpty;
 
-  /// 从内存缓存里读出上一轮额度摘要（不发起网络请求）。
-  static String? cachedSummary(AppState state, String desktopId) {
-    final providers = _cache[state]?[desktopId];
-    if (providers == null || providers.isEmpty) return null;
-    final provider = providers.first;
+  /// 统一在 [size] 槽位内做光学对齐：实底圆角方（WorkBuddy）留 2dp 边距，
+  /// 透明标（Antigravity / Codex）不套白底、放大至 20dp，与同尺寸 Lucide 观感一致。
+  static Widget providerIcon(
+    BuildContext context,
+    String id, {
+    double size = 22,
+  }) {
+    final lower = id.toLowerCase();
+    final visual = size - 4;
+    final radius = BorderRadius.circular(visual * 0.25);
+
+    final Widget inner;
+    if (lower.contains('antigravity')) {
+      inner = Image.asset(
+        'assets/model_icons/antigravity.png',
+        width: size - 2,
+        height: size - 2,
+        fit: BoxFit.contain,
+      );
+    } else if (lower.contains('claude') || lower.contains('anthropic')) {
+      inner = SvgPicture.asset(
+        'assets/model_icons/claude.svg',
+        width: size - 2,
+        height: size - 2,
+        fit: BoxFit.contain,
+        colorFilter: const ColorFilter.mode(
+          Color(0xFFD97857),
+          BlendMode.srcIn,
+        ),
+      );
+    } else if (lower.contains('workbuddy')) {
+      inner = ClipRRect(
+        borderRadius: radius,
+        child: SvgPicture.asset(
+          'assets/model_icons/workbuddy.svg',
+          width: visual,
+          height: visual,
+          fit: BoxFit.cover,
+        ),
+      );
+    } else if (lower.contains('codex') ||
+        lower.contains('openai') ||
+        lower.contains('chatgpt')) {
+      inner = SvgPicture.asset(
+        'assets/model_icons/codex.svg',
+        width: size - 2,
+        height: size - 2,
+        fit: BoxFit.contain,
+      );
+    } else {
+      return LucideIcon('zap', size: size);
+    }
+    return SizedBox.square(
+      dimension: size,
+      child: Center(child: inner),
+    );
+  }
+
+  static String providerName(String id) {
+    final lower = id.toLowerCase();
+    return lower.contains('antigravity')
+        ? 'Antigravity'
+        : (lower.contains('claude') || lower.contains('anthropic'))
+        ? 'Claude'
+        : lower.contains('workbuddy')
+        ? 'WorkBuddy'
+        : (lower.contains('codex') ||
+              lower.contains('openai') ||
+              lower.contains('chatgpt'))
+        ? 'Codex'
+        : id;
+  }
+
+  static String providerLabel(AppState state, String id) {
+    final name = providerName(id);
+    return state.tr('$name 额度', '$name quota');
+  }
+
+  static void _mergeIntoCache(
+    AppState state,
+    String desktopId,
+    List<Map> incoming,
+  ) {
+    if (incoming.isEmpty) return;
+    final map = _cache[state] ??= {};
+    final merged = [
+      for (final old in map[desktopId] ?? const <Map>[])
+        if (!incoming.any((p) => p['id'] == old['id'])) old,
+      ...incoming,
+    ];
+    map[desktopId] = merged;
+  }
+
+  static String? _summaryFor(AppState state, Map provider) {
     final accounts = (provider['accounts'] as List? ?? []).whereType<Map>();
     final current =
         accounts.where((a) => a['current'] == true).firstOrNull ??
@@ -48,9 +138,51 @@ class QuotaController extends ChangeNotifier {
     final parts = [
       for (final w in windows)
         if (w['leftPercent'] is num)
-          '${w['minutes'] == 300 ? state.tr('5 小时', '5h') : state.tr('每周', 'Weekly')}${state.tr('剩', ' left ')} ${(w['leftPercent'] as num).round()}%',
+          () {
+            final label = switch (w['label']) {
+              final String s when s.trim().isNotEmpty => s.trim(),
+              _ => w['minutes'] == 300
+                  ? state.tr('5 小时', '5h')
+                  : state.tr('每周', 'Weekly'),
+            };
+            return '$label${state.tr('剩', ' left ')} ${(w['leftPercent'] as num).round()}%';
+          }(),
     ];
     return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  /// 从内存缓存与当前会话实时额度中合并出所有可用 provider 摘要（不发起网络请求）。
+  static List<({String id, String name, String title, String? summary})>
+  cachedProviders(
+    AppState state,
+    String desktopId, {
+    Object? activeQuota,
+  }) {
+    if (activeQuota != null) {
+      final normalized = _normalizeQuota(activeQuota);
+      _mergeIntoCache(state, desktopId, normalized);
+    }
+    final providers = _cache[state]?[desktopId];
+    if (providers == null || providers.isEmpty) return const [];
+    final list = [
+      for (final p in providers)
+        if (p['id'] is String && (p['id'] as String).isNotEmpty)
+          (
+            id: p['id'] as String,
+            name: providerName(p['id'] as String),
+            title: providerLabel(state, p['id'] as String),
+            summary: _summaryFor(state, p),
+          ),
+    ];
+    list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return list;
+  }
+
+  /// 从内存缓存里读出上一轮额度摘要（不发起网络请求）。
+  static String? cachedSummary(AppState state, String desktopId) {
+    final providers = _cache[state]?[desktopId];
+    if (providers == null || providers.isEmpty) return null;
+    return _summaryFor(state, providers.first);
   }
 
   List<String> get providerIds => [
@@ -111,8 +243,8 @@ class QuotaController extends ChangeNotifier {
     if (quotaData != null) {
       final normalized = _normalizeQuota(quotaData);
       if (normalized.isNotEmpty) {
-        _providers = normalized;
-        (_cache[state] ??= {})[desktopId] = [..._providers];
+        _mergeIntoCache(state, desktopId, normalized);
+        _providers = [...(_cache[state]?[desktopId] ?? normalized)];
         _schedule();
         if (!_disposed) notifyListeners();
       }
@@ -145,6 +277,8 @@ class QuotaController extends ChangeNotifier {
           'minutes': w['minutes'] ?? 300,
           'leftPercent': w['leftPercent'] ?? w['left'] ?? 0,
           'resetsAt': w['resetsAt'] ?? w['resets'],
+          if (w['label'] is String && (w['label'] as String).isNotEmpty)
+            'label': w['label'],
         }).toList();
         return {
           'id': acc['id'] ?? name,
@@ -177,15 +311,8 @@ class QuotaController extends ChangeNotifier {
       if (_disposed) return;
       final incoming = _normalizeQuota(result);
       if (incoming.isNotEmpty) {
-        if (provider == null) {
-          _providers = incoming;
-        } else {
-          _providers = [
-            ..._providers.where((entry) => entry['id'] != provider),
-            ...incoming,
-          ];
-        }
-        (_cache[state] ??= {})[desktopId] = [..._providers];
+        _mergeIntoCache(state, desktopId, incoming);
+        _providers = [...(_cache[state]?[desktopId] ?? incoming)];
         _schedule();
       } else {
         _readBufferQuota();
@@ -601,24 +728,6 @@ class _QuotaPanelState extends State<QuotaPanel> {
               ],
             ),
           ),
-        if (widget.alwaysExpanded) ...[
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: widget.controller.busy
-                ? null
-                : () => widget.controller.load(
-                    provider: widget.provider,
-                    refresh: true,
-                  ),
-            icon: widget.controller.busy
-                ? const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const LucideIcon('refresh-cw', size: 16),
-            label: Text(tr('刷新额度数据', 'Refresh quota')),
-          ),
-        ],
       ],
     );
   }

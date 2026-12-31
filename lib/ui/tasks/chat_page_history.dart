@@ -703,23 +703,11 @@ extension _History on _ChatPageState {
                     ? (item) => _edit(index, item)
                     : null,
                 onQuote: (snippet) {
-                        final quoted = snippet
-                            .split('\n')
-                            .map((line) => '> $line')
-                            .join('\n');
-                        final current = _composer.text;
-                        final next = current.trim().isEmpty
-                            ? '$quoted\n\n'
-                            : '${current.trimRight()}\n\n$quoted\n\n';
-                        _composer.value = TextEditingValue(
-                          text: next,
-                          selection: TextSelection.collapsed(
-                            offset: next.length,
-                          ),
-                        );
-                        _draftChanged();
-                        _composerFocus.requestFocus();
-                      },
+                  final trimmed = snippet.trim();
+                  if (trimmed.isEmpty) return;
+                  setState(() => _quotedText = trimmed);
+                  _composerFocus.requestFocus();
+                },
               );
               if (!showTime) return message;
               final now = DateUtils.dateOnly(DateTime.now());

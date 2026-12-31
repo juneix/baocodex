@@ -27,6 +27,7 @@ import '../widgets/liquid_glass.dart';
 import '../widgets/lucide_icon.dart';
 import '../widgets/mobile_widgets.dart';
 import '../widgets/model_icon.dart';
+import '../widgets/brand_status_view.dart';
 import '../widgets/bottom_sheet_panel.dart';
 import '../widgets/project_icon_view.dart';
 import '../widgets/formats.dart';
@@ -92,33 +93,12 @@ ProjectRef? _recentProject(AppState state, String? desktopId) {
 Future<void> _openNewConversation(
   BuildContext context,
   AppState state,
-  ProjectRef project, {
-  bool replace = false,
-}) => runUi(context, () async {
+  ProjectRef project,
+) => runUi(context, () async {
   await state.rememberProject(project);
   if (!context.mounted) return;
-  final page = ChatPage(
-    state: state,
-    desktopId: project.desktopId,
-    title: state.tr('新对话', 'New conversation'),
-    projectId: project.project.id,
-    onSwitchProject: (pageContext) async {
-      final next = await pickProject(pageContext, state, current: project);
-      if (next == null ||
-          (next.desktopId == project.desktopId &&
-              next.project.id == project.project.id) ||
-          !pageContext.mounted) {
-        return;
-      }
-      await _openNewConversation(pageContext, state, next, replace: true);
-    },
-  );
-  final route = MaterialPageRoute<void>(builder: (_) => page);
-  if (replace) {
-    await Navigator.of(context).pushReplacement(route);
-  } else {
-    await Navigator.of(context).push(route);
-  }
+  Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+  ChatsTab.openNew(state, project);
 });
 
 /// The projects of [current]'s desktop to start a conversation in, from the
@@ -195,6 +175,25 @@ Future<ProjectRef?> pickProject(
 class ChatsTab extends StatefulWidget {
   const ChatsTab({super.key, required this.state});
   final AppState state;
+
+  static final _openRequests =
+      Expando<ValueNotifier<({SessionRef? session, ProjectRef? project})?>>();
+
+  static ValueNotifier<({SessionRef? session, ProjectRef? project})?>
+  _openRequestOf(AppState state) =>
+      _openRequests[state] ??=
+          ValueNotifier<({SessionRef? session, ProjectRef? project})?>(null);
+
+  /// 通知主界面直接切换到指定会话（保留完整顶栏、新对话与左右滑手势）。
+  static void openSession(AppState state, SessionRef ref) {
+    _openRequestOf(state).value = (session: ref, project: null);
+  }
+
+  /// 通知主界面在指定项目下打开新对话（保留完整顶栏与左右滑手势）。
+  static void openNew(AppState state, ProjectRef project) {
+    _openRequestOf(state).value = (session: null, project: project);
+  }
+
   @override
   State<ChatsTab> createState() => _ChatsTabState();
 }
@@ -216,11 +215,15 @@ class _ChatsTabState extends State<ChatsTab> {
   bool _sidebarExpanded = true;
   bool _filesPanelOpen = false;
 
+  late ValueNotifier<({SessionRef? session, ProjectRef? project})?> _openRequest;
+
   @override
   void initState() {
     super.initState();
     _desktopId = widget.state.selectedDesktopId;
     _entryProjectId = _recentProject(widget.state, _desktopId)?.project.id;
+    _openRequest = ChatsTab._openRequestOf(widget.state)
+      ..addListener(_consumeOpenRequest);
     widget.state.addListener(_workspaceChanged);
   }
 
@@ -229,13 +232,41 @@ class _ChatsTabState extends State<ChatsTab> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.state != widget.state) {
       oldWidget.state.removeListener(_workspaceChanged);
+      _openRequest.removeListener(_consumeOpenRequest);
       widget.state.addListener(_workspaceChanged);
+      _openRequest = ChatsTab._openRequestOf(widget.state)
+        ..addListener(_consumeOpenRequest);
       _desktopId = null;
       _entryProjectId = null;
       _conversation = null;
       _new = true;
       _pageKey = Object();
       _workspaceChanged();
+    }
+  }
+
+  void _consumeOpenRequest() {
+    final request = _openRequest.value;
+    if (request == null || !mounted) return;
+    _openRequest.value = null;
+    if (request.session case final ref?) {
+      if (_desktopId != ref.desktopId) {
+        _desktopId = ref.desktopId;
+        _entryProjectId = ref.session.project;
+        _filters = const ConversationFilters();
+        _search.clear();
+        widget.state.selectDesktop(ref.desktopId);
+      }
+      _showSession(ref);
+    } else if (request.project case final project?) {
+      if (_desktopId != project.desktopId) {
+        _desktopId = project.desktopId;
+        _entryProjectId = project.project.id;
+        _filters = const ConversationFilters();
+        _search.clear();
+        widget.state.selectDesktop(project.desktopId);
+      }
+      _showNew(project, true);
     }
   }
 
@@ -259,6 +290,7 @@ class _ChatsTabState extends State<ChatsTab> {
 
   @override
   void dispose() {
+    _openRequest.removeListener(_consumeOpenRequest);
     widget.state.removeListener(_workspaceChanged);
     _timeTimer?.cancel();
     _search.dispose();
@@ -292,6 +324,7 @@ class _ChatsTabState extends State<ChatsTab> {
   });
 
   void _showNew([ProjectRef? project, bool closeDrawer = true]) {
+    unawaited(widget.state.haptic('selection'));
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _conversation = null;
@@ -310,6 +343,7 @@ class _ChatsTabState extends State<ChatsTab> {
   }
 
   void _showSession(SessionRef ref) {
+    unawaited(widget.state.haptic('selection'));
     FocusManager.instance.primaryFocus?.unfocus();
     final current = _conversation;
     if (current?.desktop != ref.desktopId ||
@@ -469,17 +503,19 @@ class _ChatsTabState extends State<ChatsTab> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: Row(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SizedBox(
+              height: 56,
+              child: Row(
               children: [
-                // 标题左边的小 logo。
+                // 标题左边的小 logo（28×28 与 18sp 粗体标题光学比例约 1.55×）。
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(7),
                   child: SvgPicture.asset(
                     'assets/icons/baocodex.svg',
                     key: const ValueKey('drawer-logo'),
-                    width: 24,
-                    height: 24,
+                    width: 28,
+                    height: 28,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -492,7 +528,7 @@ class _ChatsTabState extends State<ChatsTab> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                // 液态玻璃胶囊里的新对话，和顶栏圆形按钮同高（40）。
+                // 液态玻璃胶囊里的新对话，和顶栏圆形按钮及双钮胶囊同高（40）。
                 LiquidGlassSurface(
                   child: SizedBox(
                     height: MobileSizes.glassButton,
@@ -504,7 +540,7 @@ class _ChatsTabState extends State<ChatsTab> {
                         key: const ValueKey('drawer-new-conversation'),
                         onTap: () => _showNew(),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -519,6 +555,7 @@ class _ChatsTabState extends State<ChatsTab> {
                   ),
                 ),
               ],
+              ),
             ),
           ),
               SearchCapsule(
@@ -626,9 +663,8 @@ class _ChatsTabState extends State<ChatsTab> {
                 ),
               ),
               Padding(
-                // 右侧留 10：白圆视觉 36，命中区 48 左右各多 6，视觉右缘
-                // 才落在 16 这条线上，与搜索框、新对话同一边。
-                padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+                // 双圆按钮锁死 40+12+40 = 92 宽，右侧留 16 与搜索框/新对话右缘对齐。
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
                 child: Row(
                   children: [
                     Expanded(
@@ -645,11 +681,14 @@ class _ChatsTabState extends State<ChatsTab> {
                           tooltip: state.tr('Bot 管理', 'Manage bots'),
                           style: _softButton(context),
                           icon: const LucideIcon('bot', size: 20),
-                          onPressed: () => _openDestination(BotsTab(state: state)),
+                          onPressed: () {
+                            unawaited(state.haptic('selection'));
+                            _openDestination(BotsTab(state: state));
+                          },
                         ),
                       ),
                     ),
-                    const SizedBox(width: MobileSpace.sm),
+                    const SizedBox(width: MobileSpace.md),
                     SizedBox.square(
                       dimension: MobileSizes.glassButton,
                       child: LiquidGlassSurface(
@@ -658,7 +697,10 @@ class _ChatsTabState extends State<ChatsTab> {
                           tooltip: state.tr('设置', 'Settings'),
                           style: _softButton(context),
                           icon: const LucideIcon('settings', size: 20),
-                          onPressed: () => _openDestination(SettingsPage(state: state)),
+                          onPressed: () {
+                            unawaited(state.haptic('selection'));
+                            _openDestination(SettingsPage(state: state));
+                          },
                         ),
                       ),
                     ),
@@ -708,37 +750,133 @@ class _ChatsTabState extends State<ChatsTab> {
             )
           : Scaffold(
               appBar: AppBar(
+                centerTitle: false,
+                titleSpacing: 8,
+                leadingWidth: 56,
+                leading: Padding(
+                  padding: const EdgeInsets.only(left: 16),
+                  child: Center(
+                    child: SizedBox.square(
+                      dimension: MobileSizes.glassButton,
+                      child: LiquidGlassSurface(
+                        child: IconButton(
+                          tooltip: state.tr('打开菜单', 'Open menu'),
+                          style: _softButton(context),
+                          icon: const LucideIcon('menu', size: 20),
+                          onPressed: _openNavigation,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
                 title: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(state.tr('新对话', 'New conversation')),
                     Text(
-                      desktopId == null
-                          ? state.tr('未连接电脑', 'No computer connected')
-                          : '${state.desktopName(desktopId)} · ${linkStatusLabel(state, state.linkStatus(desktopId))}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall,
+                      state.tr('新对话', 'New conversation'),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: desktopId == null
+                                ? Theme.of(context).colorScheme.onSurfaceVariant
+                                : state.linkStatus(desktopId) ==
+                                      DesktopLinkStatus.connecting
+                                ? Theme.of(context).colorScheme.primary
+                                : Theme.of(context).colorScheme.error,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            desktopId == null
+                                ? state.tr('未连接电脑', 'No computer connected')
+                                : '${state.desktopName(desktopId)} · ${linkStatusLabel(state, state.linkStatus(desktopId))}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-                leading: IconButton(
-                  tooltip: state.tr('打开菜单', 'Open menu'),
-                  icon: const LucideIcon('menu', size: 22),
-                  onPressed: _openNavigation,
-                ),
                 actions: [
-                  IconButton(
-                    tooltip: state.tr('新对话', 'New conversation'),
-                    icon: const LucideIcon('message-circle-plus', size: 22),
-                    onPressed: targetProject == null ? null : () => _showNew(),
-                  ),
-                  IconButton(
-                    key: const ValueKey('chat-open-files'),
-                    tooltip: state.tr('文件', 'Files'),
-                    icon: const LucideIcon('folder', size: 22),
-                    onPressed: () => _openFiles(null),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 16),
+                    child: Center(
+                      child: LiquidGlassSurface(
+                        child: SizedBox(
+                          height: MobileSizes.glassButton,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: state.tr('新对话', 'New conversation'),
+                                  style: IconButton.styleFrom(
+                                    fixedSize: const Size(
+                                      42,
+                                      MobileSizes.glassButton,
+                                    ),
+                                    minimumSize: const Size(
+                                      42,
+                                      MobileSizes.glassButton,
+                                    ),
+                                    maximumSize: const Size(
+                                      42,
+                                      MobileSizes.glassButton,
+                                    ),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    padding: EdgeInsets.zero,
+                                  ),
+                                  icon: const LucideIcon(
+                                    'message-circle-plus',
+                                    size: 20,
+                                  ),
+                                  onPressed: targetProject == null
+                                      ? null
+                                      : () => _showNew(),
+                                ),
+                                const SizedBox(width: 4),
+                                IconButton(
+                                  key: const ValueKey('chat-open-files'),
+                                  tooltip: state.tr('文件', 'Files'),
+                                  style: IconButton.styleFrom(
+                                    fixedSize: const Size(
+                                      42,
+                                      MobileSizes.glassButton,
+                                    ),
+                                    minimumSize: const Size(
+                                      42,
+                                      MobileSizes.glassButton,
+                                    ),
+                                    maximumSize: const Size(
+                                      42,
+                                      MobileSizes.glassButton,
+                                    ),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    padding: EdgeInsets.zero,
+                                  ),
+                                  icon: const LucideIcon('folder', size: 20),
+                                  onPressed: () => _openFiles(null),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -750,7 +888,26 @@ class _ChatsTabState extends State<ChatsTab> {
                       onAction: () => openPage<void>(
                         context, PairDevicePage(state: state)),
                     )
-                  : _emptyNote(state, desktopId, filtered: false),
+                  : () {
+                      final status = desktopId == null
+                          ? null
+                          : state.linkStatus(desktopId);
+                      final connecting = status == DesktopLinkStatus.connecting;
+                      return BrandStatusView(
+                        logoSize: 96,
+                        connecting: connecting,
+                        title: connecting
+                            ? state.tr('正在连接电脑', 'Connecting to computer')
+                            : state.tr('无法连接电脑', 'Cannot connect to computer'),
+                        subtitle: connecting
+                            ? state.tr('请稍候', 'Please wait')
+                            : null,
+                        retryLabel: state.tr('重试', 'Retry'),
+                        onRetry: desktopId == null
+                            ? null
+                            : () => state.retryConnection(desktopId),
+                      );
+                    }(),
             );
     if (!wide) {
       return Scaffold(
@@ -1145,33 +1302,37 @@ class _ChatsTabState extends State<ChatsTab> {
       ),
       _ => (state.tr('电脑上还没有打开的项目', 'No projects open on this desktop'), false),
     };
-    return Padding(
-      padding: const EdgeInsets.all(MobileSpace.xl),
-      child: Column(
-        children: [
-          if (status == DesktopLinkStatus.connecting) ...[
-            ConnectingSpinner(
-              size: 20,
-              color: Theme.of(context).colorScheme.primary,
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(MobileSpace.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            if (status == DesktopLinkStatus.connecting) ...[
+              ConnectingSpinner(
+                size: 20,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              const SizedBox(height: MobileSpace.md),
+            ],
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              // 需重新配对是唯一要动手的，红；其余是说明，灰。
+              style: TextStyle(
+                color: status == DesktopLinkStatus.needsPairing
+                    ? Theme.of(context).colorScheme.error
+                    : Theme.of(context).hintColor,
+              ),
             ),
-            const SizedBox(height: MobileSpace.md),
+            if (retry && desktopId != null)
+              TextButton(
+                onPressed: () => state.retryConnection(desktopId),
+                child: Text(state.tr('重试', 'Retry')),
+              ),
           ],
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            // 需重新配对是唯一要动手的，红；其余是说明，灰。
-            style: TextStyle(
-              color: status == DesktopLinkStatus.needsPairing
-                  ? Theme.of(context).colorScheme.error
-                  : Theme.of(context).hintColor,
-            ),
-          ),
-          if (retry && desktopId != null)
-            TextButton(
-              onPressed: () => state.retryConnection(desktopId),
-              child: Text(state.tr('重试', 'Retry')),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -1411,16 +1572,10 @@ Widget projectSessionRow(
           : ref.session.pinned
           ? const LucideIcon('pin', size: 16)
           : null,
-      onTap: onTap ?? () => openPage<void>(
-        context,
-        ChatPage(
-          state: state,
-          desktopId: ref.desktopId,
-          sessionId: ref.session.id,
-          title: ref.session.title,
-          projectId: ref.session.project,
-        ),
-      ),
+      onTap: onTap ?? () {
+        Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+        ChatsTab.openSession(state, ref);
+      },
     ),
   );
 }

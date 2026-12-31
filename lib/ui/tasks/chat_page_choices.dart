@@ -186,6 +186,13 @@ extension _Choices on _ChatPageState {
       }
       return;
     }
+    if (choice.kind == 'permission') {
+      unawaited(
+        widget.state.haptic(
+          option == 'bypassPermissions' ? 'warning' : 'selection',
+        ),
+      );
+    }
     await _command(LinkMethods.choose, {'kind': choice.kind, 'option': option});
   }
 

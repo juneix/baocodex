@@ -752,6 +752,63 @@ extension _Composer on _ChatPageState {
     );
   }
 
+  Widget _quoteHeader(String quote) {
+    final colors = Theme.of(context).colorScheme;
+    final preview = quote.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return Container(
+      key: const ValueKey('composer-quote-bar'),
+      margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+      padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 2.5,
+            height: 22,
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: .75),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 8),
+          LucideIcon(
+            'message-square-quote',
+            size: 14,
+            color: colors.onSurfaceVariant,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              preview,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: MobileTheme.hintStyleOf(
+                context,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+          InkWell(
+            key: const ValueKey('composer-quote-clear'),
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => setState(() => _quotedText = null),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: LucideIcon(
+                'x',
+                size: 16,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _draftImages() {
     // 待发附件共用一个画廊；移除某张后组随之重建。
     final group = [
@@ -837,7 +894,10 @@ extension _Composer on _ChatPageState {
     tooltip: _commandBusy
         ? tr('正在停止…', 'Stopping…')
         : tr('停止生成', 'Stop generation'),
-    onPressed: () => _command(LinkMethods.stop),
+    onPressed: () {
+      unawaited(widget.state.haptic('tap'));
+      _command(LinkMethods.stop);
+    },
   );
 
   /// 加号面板里每格的图标边，和微信差不多大。
@@ -1087,6 +1147,7 @@ extension _Composer on _ChatPageState {
                         vertical: 0,
                       ),
                       onPressed: () {
+                        unawaited(widget.state.haptic('selection'));
                         setState(() {
                           if (selected) {
                             _selectedSuggestions.remove(suggestion);
@@ -1231,6 +1292,7 @@ extension _Composer on _ChatPageState {
 
   Future<void> _polishPrompt() async {
     if (_polishing) {
+      unawaited(widget.state.haptic('selection'));
       final id = _polishId;
       if (id != null) {
         widget.state.request(
@@ -1244,6 +1306,7 @@ extension _Composer on _ChatPageState {
     }
     final text = _composer.text.trim();
     if (text.isEmpty || !_online) return;
+    unawaited(widget.state.haptic('selection'));
     final id = 'polish_${DateTime.now().millisecondsSinceEpoch}';
     setState(() {
       _polishing = true;
@@ -1357,6 +1420,8 @@ extension _Composer on _ChatPageState {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (_editIndex != null) _editHeader(buffer),
+                    if (_quotedText != null && _editIndex == null)
+                      _quoteHeader(_quotedText!),
                     if (_images.isNotEmpty) _draftImages(),
                     ValueListenableBuilder<TextEditingValue>(
                       valueListenable: _composer,
@@ -1455,7 +1520,12 @@ extension _Composer on _ChatPageState {
           fixedSize: const Size.square(MobileSizes.iconButton),
           foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
-        onPressed: _sending || _picking ? null : _toggleAdd,
+        onPressed: _sending || _picking
+            ? null
+            : () {
+                unawaited(widget.state.haptic('selection'));
+                _toggleAdd();
+              },
         icon: const LucideIcon('plus', size: 18),
       ),
     );
@@ -1663,6 +1733,7 @@ extension _Composer on _ChatPageState {
                                   _binding.generation != generation) {
                                 return;
                               }
+                              unawaited(widget.state.haptic('selection'));
                               runUi(
                                 context,
                                 () => _command(LinkMethods.choose, {

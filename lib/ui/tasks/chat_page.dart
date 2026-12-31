@@ -61,6 +61,7 @@ import '../conversations/conversation_filters.dart' show sshHostOf;
 import '../conversations/delete_conversation.dart';
 import '../conversations/open_conversation.dart';
 import 'quota_panel.dart';
+import 'swarm_sheet.dart';
 import 'task_page.dart';
 import 'todo_progress_bar.dart';
 import 'usage_sheet.dart';
@@ -211,6 +212,7 @@ class _ChatPageState extends State<ChatPage> {
   List<String>? _projectFiles;
   bool _loadingProjectFiles = false;
   final _selectedSuggestions = <String>[];
+  String? _quotedText;
   Timer? _draftTimer;
   bool _sending = false, _commandBusy = false, _picking = false, _polishing = false;
   bool _rightPanelOpen = false;
@@ -673,6 +675,7 @@ class _ChatPageState extends State<ChatPage> {
 
   /// 手机上打开覆盖式右侧抽屉；平板上直接平铺展开/收起第三栏，不覆盖对话区。
   void _openSessionPanel() {
+    unawaited(widget.state.haptic('selection'));
     _composerFocus.unfocus();
     _closeAdd();
     if (_inlineRightPane) {
@@ -920,31 +923,98 @@ class _ChatPageState extends State<ChatPage> {
                     tr('后台任务', 'Background tasks'),
                     'list-todo',
                   ),
-                  SectionLabel(tr('用量', 'Usage')),
+                  if (_hasSession &&
+                      _buffer.choices.any(
+                        (c) =>
+                            c.kind == 'mode' &&
+                            (c.selected == 'orchestrator' ||
+                                c.selected == 'swarm'),
+                      ))
+                    ListTile(
+                      key: const ValueKey('session-menu-swarm'),
+                      leading: const LucideIcon('users', size: 22),
+                      title: Text(tr('蜂群（Swarm）', 'Swarm')),
+                      trailing: LucideIcon(
+                        'chevron-right',
+                        size: 16,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      onTap: () {
+                        unawaited(widget.state.haptic('selection'));
+                        if (_inlineRightPane) {
+                          if (_rightPanelOpen) {
+                            setState(() => _rightPanelOpen = false);
+                          }
+                        } else {
+                          Navigator.pop(context);
+                        }
+                        unawaited(
+                          showSwarmSheet(
+                            context,
+                            widget.state,
+                            desktopId: widget.desktopId,
+                            sessionId: _sessionId,
+                          ),
+                        );
+                      },
+                    ),
                   Builder(
                     builder: (_) {
-                      final summary = QuotaController.cachedSummary(
+                      final items = QuotaController.cachedProviders(
                         widget.state,
                         widget.desktopId,
+                        activeQuota: buffer.quota,
                       );
-                      return ListTile(
-                        key: const ValueKey('session-menu-quota'),
-                        leading: const LucideIcon('zap', size: 22),
-                        title: Text(tr('Antigravity 额度', 'Antigravity quota')),
-                        subtitle: summary == null
-                            ? null
-                            : Text(
-                                summary,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: MobileTheme.metaStyleOf(context),
+                      if (items.isEmpty) return const SizedBox.shrink();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SectionLabel(tr('用量', 'Usage')),
+                          for (final item in items)
+                            ListTile(
+                              key: ValueKey('session-menu-quota-${item.id}'),
+                              leading: QuotaController.providerIcon(
+                                context,
+                                item.id,
+                                size: 22,
                               ),
-                        trailing: LucideIcon(
-                          'chevron-right',
-                          size: 16,
-                          color: colors.onSurfaceVariant,
-                        ),
-                        onTap: () => run('quota'),
+                              title: Text(item.name),
+                              subtitle: item.summary == null
+                                  ? null
+                                  : Text(
+                                      item.summary!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: MobileTheme.metaStyleOf(context),
+                                    ),
+                              trailing: LucideIcon(
+                                'chevron-right',
+                                size: 16,
+                                color: colors.onSurfaceVariant,
+                              ),
+                              onTap: () {
+                                unawaited(widget.state.haptic('selection'));
+                                if (_inlineRightPane) {
+                                  if (_rightPanelOpen) {
+                                    setState(() => _rightPanelOpen = false);
+                                  }
+                                } else {
+                                  Navigator.pop(context);
+                                }
+                                unawaited(
+                                  showQuotaSheet(
+                                    context,
+                                    widget.state,
+                                    desktopId: widget.desktopId,
+                                    sessionId: _sessionId,
+                                    provider: item.id,
+                                    title: item.title,
+                                  ),
+                                );
+                              },
+                            ),
+                        ],
                       );
                     },
                   ),
@@ -1092,15 +1162,26 @@ class _ChatPageState extends State<ChatPage> {
     }
     final submitted = _input;
     var operationGeneration = _binding.generation;
-    final text = _composer.text;
+    final rawText = _composer.text;
+    final sentQuote = editIndex == null ? _quotedText?.trim() : null;
+    final text = sentQuote != null && sentQuote.isNotEmpty
+        ? () {
+            final block = sentQuote
+                .split('\n')
+                .map((line) => '> $line')
+                .join('\n');
+            return rawText.trim().isEmpty ? block : '$block\n\n$rawText';
+          }()
+        : rawText;
     final images = [for (final image in _images) image.wire];
     final mentions = _mentions
-        .where((path) => text.contains('@$path'))
+        .where((path) => rawText.contains('@$path'))
         .toList();
     setState(() {
       _sending = true;
       _error = null;
     });
+    unawaited(widget.state.haptic('tap'));
     try {
       if (!_hasSession && widget.botId == null) {
         final created = await _ensureSession();
@@ -1152,7 +1233,7 @@ class _ChatPageState extends State<ChatPage> {
       if (!mounted) return;
       // Preserve a newer draft typed while the request was in flight.
       final wasEditing = _editIndex != null;
-      final stillSentText = _composer.text == text;
+      final stillSentText = _composer.text == rawText;
       final remaining = _input.afterSending(submitted);
       _images
         ..clear()
@@ -1163,6 +1244,9 @@ class _ChatPageState extends State<ChatPage> {
       _imagesMissing = wasEditing
           ? _beforeEditImagesMissing
           : remaining.imagesMissing;
+      if (!wasEditing && sentQuote != null && _quotedText?.trim() == sentQuote) {
+        _quotedText = null;
+      }
       if (stillSentText) {
         _composer.text = wasEditing ? (_beforeEdit ?? '') : remaining.text;
       }
@@ -1569,13 +1653,6 @@ class _ChatPageState extends State<ChatPage> {
     SessionBuffer buffer,
     BotRef? bot,
   ) => AppBar(
-    // A hairline under the bar, as messengers draw it.
-    shape: Border(
-      bottom: BorderSide(
-        color: Theme.of(context).colorScheme.outlineVariant,
-        width: .5,
-      ),
-    ),
     toolbarHeight:
         (MediaQuery.textScalerOf(context).scale(16) * 1.2 +
                 MediaQuery.textScalerOf(context).scale(13) * 1.4 +
@@ -1600,6 +1677,7 @@ class _ChatPageState extends State<ChatPage> {
                     style: _circleButton(context),
                     icon: const LucideIcon('menu', size: 20),
                     onPressed: () {
+                      unawaited(widget.state.haptic('selection'));
                       _composerFocus.unfocus();
                       _closeAdd();
                       widget.onOpenNavigation!();
@@ -1694,10 +1772,17 @@ class _ChatPageState extends State<ChatPage> {
                   tooltip: tr('资料', 'Profile'),
                   style: _circleButton(context),
                   icon: const LucideIcon('ellipsis', size: 20),
-                  onPressed: () => openPage<void>(
-                    context,
-                    BotProfilePage(state: widget.state, ref: bot!, fromChat: true),
-                  ),
+                  onPressed: () {
+                    unawaited(widget.state.haptic('selection'));
+                    openPage<void>(
+                      context,
+                      BotProfilePage(
+                        state: widget.state,
+                        ref: bot!,
+                        fromChat: true,
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -1715,7 +1800,12 @@ class _ChatPageState extends State<ChatPage> {
                     tooltip: tr('新对话', 'New conversation'),
                     style: _capsuleButton(context),
                     icon: const LucideIcon('message-circle-plus', size: 20),
-                    onPressed: _sending ? null : widget.onNewConversation,
+                    onPressed: _sending
+                        ? null
+                        : () {
+                            unawaited(widget.state.haptic('selection'));
+                            widget.onNewConversation!();
+                          },
                   ),
                 IconButton(
                   key: const ValueKey('chat-open-session-menu'),
@@ -1837,26 +1927,25 @@ class _ChatPageState extends State<ChatPage> {
         shape: const CircleBorder(),
       );
 
-  /// 胶囊里的一个动作：不各自带底色，视觉宽 40、高 44 保留舒适垂直命中区。
+  /// 胶囊里的一个动作：不各自带底色，视觉 42×40、shrinkWrap 保证胶囊严格 40 高。
   ButtonStyle _capsuleButton(BuildContext context) =>
       IconButton.styleFrom(
-        fixedSize: const Size(MobileSizes.glassButton, 44),
-        minimumSize: const Size(MobileSizes.glassButton, 44),
-        maximumSize: const Size(MobileSizes.glassButton, 44),
+        fixedSize: const Size(42, MobileSizes.glassButton),
+        minimumSize: const Size(42, MobileSizes.glassButton),
+        maximumSize: const Size(42, MobileSizes.glassButton),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: EdgeInsets.zero,
         backgroundColor: Colors.transparent,
         foregroundColor: Theme.of(context).colorScheme.onSurface,
         shape: const CircleBorder(),
       );
 
-  /// 液态玻璃胶囊：视觉高度与左侧圆形按钮一致（40），双图标统一 40+4+40（左右各留 2）。
+  /// 液态玻璃胶囊：严格 40 高，双图标统一 2+42+4+42+2 = 92 宽。
   Widget _capsule(BuildContext context, {required List<Widget> children}) =>
       Stack(
         alignment: Alignment.center,
         children: [
           const Positioned.fill(
-            top: 2,
-            bottom: 2,
             child: LiquidGlassSurface(child: SizedBox.expand()),
           ),
           Padding(

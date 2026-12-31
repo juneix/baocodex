@@ -26,6 +26,7 @@ import 'diff_lines.dart';
 import 'line_diff.dart';
 import 'markdown_image.dart';
 import 'page_zoom.dart';
+import '../tasks/message_forward.dart';
 import '../user_message.dart';
 
 class FilesTab extends StatefulWidget {
@@ -233,53 +234,25 @@ class _FilesPageState extends State<FilesPage> {
 
   Widget _viewSwitch() {
     final state = widget.state;
-    final pillRadius = BorderRadius.circular(MobileSizes.glassButton / 2);
-    return LiquidGlassSurface(
-      borderRadius: pillRadius,
-      child: Container(
-        key: const ValueKey('file-view-switch'),
-        height: MobileSizes.glassButton,
-        padding: const EdgeInsets.all(2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final grid in [false, true]) ...[
-              if (grid) const SizedBox(width: 4),
-              Container(
-                key: ValueKey(grid ? 'file-grid-option' : 'file-list-option'),
-                width: MobileSizes.glassButton,
-                height: MobileSizes.glassButton - 4,
-                decoration: BoxDecoration(
-                  color: _grid == grid
-                      ? segmentThumbColor(context)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(
-                    (MobileSizes.glassButton - 4) / 2,
-                  ),
-                ),
-                child: IconButton(
-                  isSelected: _grid == grid,
-                  tooltip: grid
-                      ? state.tr('网格视图', 'Grid view')
-                      : state.tr('列表视图', 'List view'),
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size(
-                      MobileSizes.glassButton,
-                      MobileSizes.glassButton - 4,
-                    ),
-                    maximumSize: const Size(
-                      MobileSizes.glassButton,
-                      MobileSizes.glassButton - 4,
-                    ),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    padding: EdgeInsets.zero,
-                  ),
-                  onPressed: () => setState(() => _grid = grid),
-                  icon: LucideIcon(grid ? 'layout-grid' : 'list', size: 16),
-                ),
-              ),
-            ],
-          ],
+    return SizedBox.square(
+      dimension: MobileSizes.glassButton,
+      child: LiquidGlassSurface(
+        child: IconButton(
+          key: const ValueKey('file-view-switch'),
+          tooltip: _grid
+              ? state.tr('列表视图', 'List view')
+              : state.tr('网格视图', 'Grid view'),
+          style: IconButton.styleFrom(
+            minimumSize: const Size.square(MobileSizes.glassButton),
+            maximumSize: const Size.square(MobileSizes.glassButton),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            padding: EdgeInsets.zero,
+          ),
+          onPressed: () {
+            state.haptic('selection');
+            setState(() => _grid = !_grid);
+          },
+          icon: LucideIcon(_grid ? 'list' : 'layout-grid', size: 18),
         ),
       ),
     );
@@ -290,10 +263,40 @@ class _FilesPageState extends State<FilesPage> {
     final state = widget.state;
     return Scaffold(
       appBar: AppBar(
-        automaticallyImplyLeading: widget.onClosePanel == null,
-        leadingWidth: widget.prefix.isEmpty ? null : 104,
+        automaticallyImplyLeading: false,
+        leadingWidth: widget.prefix.isNotEmpty
+            ? 108
+            : widget.onClosePanel == null
+            ? 56
+            : null,
         leading: widget.prefix.isEmpty
-            ? null
+            ? widget.onClosePanel != null
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(left: 16),
+                      child: Center(
+                        child: SizedBox.square(
+                          dimension: MobileSizes.glassButton,
+                          child: LiquidGlassSurface(
+                            child: IconButton(
+                              tooltip: state.tr('返回', 'Back'),
+                              style: IconButton.styleFrom(
+                                minimumSize: const Size.square(
+                                  MobileSizes.glassButton,
+                                ),
+                                maximumSize: const Size.square(
+                                  MobileSizes.glassButton,
+                                ),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                padding: EdgeInsets.zero,
+                              ),
+                              icon: const LucideIcon('arrow-left', size: 18),
+                              onPressed: () => Navigator.maybePop(context),
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
             : Padding(
                 padding: const EdgeInsets.only(left: 16),
                 child: Center(
@@ -311,10 +314,12 @@ class _FilesPageState extends State<FilesPage> {
                             IconButton(
                               tooltip: state.tr('返回', 'Back'),
                               style: IconButton.styleFrom(
-                                minimumSize: const Size.square(
+                                minimumSize: const Size(
+                                  42,
                                   MobileSizes.glassButton,
                                 ),
-                                maximumSize: const Size.square(
+                                maximumSize: const Size(
+                                  42,
                                   MobileSizes.glassButton,
                                 ),
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -327,10 +332,12 @@ class _FilesPageState extends State<FilesPage> {
                             IconButton(
                               tooltip: state.tr('关闭', 'Close'),
                               style: IconButton.styleFrom(
-                                minimumSize: const Size.square(
+                                minimumSize: const Size(
+                                  42,
                                   MobileSizes.glassButton,
                                 ),
-                                maximumSize: const Size.square(
+                                maximumSize: const Size(
+                                  42,
                                   MobileSizes.glassButton,
                                 ),
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -663,14 +670,12 @@ class FileViewerPage extends StatefulWidget {
 enum _FileMode { preview, source, diff }
 
 enum _FileAction {
-  wrap,
-  jump,
-  larger,
-  smaller,
   openWith,
+  forward,
+  download,
   copyPath,
   copyContent,
-  download,
+  jump,
 }
 
 class _FileViewerPageState extends State<FileViewerPage> {
@@ -821,85 +826,247 @@ class _FileViewerPageState extends State<FileViewerPage> {
     final text = data?['text'] as String?;
     final source =
         data != null && _viewMode(data) == _FileMode.source && text != null;
-    final size = _fontSize ?? MobileTheme.codeFontSizeOf(context);
-    MenuPanelItem<_FileAction> item(
-      _FileAction action,
-      String icon,
-      String label, {
-      Widget? trailing,
-      bool selected = false,
-      bool enabled = true,
-    }) => MenuPanelItem(
-      action,
-      label,
-      leading: LucideIcon(icon, size: 22),
-      trailing: trailing,
-      selected: selected,
-      enabled: enabled,
+    final action = await showDropdownPanel<_FileAction>(
+      anchor,
+      width: 248,
+      align: DropdownAlign.end,
+      builder: (menuContext) {
+        final theme = Theme.of(menuContext);
+        final colors = theme.colorScheme;
+        Widget row(
+          _FileAction action,
+          String icon,
+          String label, {
+          bool enabled = true,
+        }) => Opacity(
+          opacity: enabled ? 1 : .38,
+          child: InkWell(
+            onTap: enabled ? () => Navigator.pop(menuContext, action) : null,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: MobileSpace.lg,
+                  vertical: MobileSpace.sm,
+                ),
+                child: Row(
+                  children: [
+                    LucideIcon(icon, size: 20, color: colors.onSurfaceVariant),
+                    const SizedBox(width: MobileSpace.md),
+                    Expanded(
+                      child: Text(label, style: theme.textTheme.bodyMedium),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        final online = !_downloading && state.isOnline(widget.project.desktopId);
+        return StatefulBuilder(
+          builder: (ctx, setMenuState) {
+            final currentSize =
+                (_fontSize ?? MobileTheme.codeFontSizeOf(context)).round();
+            return SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  row(
+                    _FileAction.openWith,
+                    'external-link',
+                    state.tr('用其他应用打开', 'Open with another app'),
+                    enabled: online,
+                  ),
+                  row(
+                    _FileAction.forward,
+                    'send',
+                    state.tr('转发到对话', 'Forward to chat'),
+                  ),
+                  row(
+                    _FileAction.download,
+                    'download',
+                    state.tr('下载文件', 'Download file'),
+                    enabled: online,
+                  ),
+                  Divider(height: 1, color: colors.outlineVariant),
+                  row(
+                    _FileAction.copyPath,
+                    'link',
+                    state.tr('复制路径', 'Copy path'),
+                  ),
+                  if (text != null)
+                    row(
+                      _FileAction.copyContent,
+                      'copy',
+                      state.tr('复制内容', 'Copy contents'),
+                    ),
+                  if (text != null)
+                    row(
+                      _FileAction.jump,
+                      'hash',
+                      state.tr('跳到行', 'Go to line'),
+                    ),
+                  if (source) ...[
+                    Divider(height: 1, color: colors.outlineVariant),
+                    InkWell(
+                      onTap: () {
+                        state.haptic('selection');
+                        setState(() => _wrap = !_wrap);
+                        setMenuState(() {});
+                      },
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: MobileSpace.lg,
+                            vertical: MobileSpace.xs,
+                          ),
+                          child: Row(
+                            children: [
+                              LucideIcon(
+                                'wrap-text',
+                                size: 20,
+                                color: colors.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: MobileSpace.md),
+                              Expanded(
+                                child: Text(
+                                  state.tr('自动换行', 'Word wrap'),
+                                  style: theme.textTheme.bodyMedium,
+                                ),
+                              ),
+                              Text(
+                                _wrap
+                                    ? state.tr('开', 'On')
+                                    : state.tr('关', 'Off'),
+                                style: MobileTheme.hintStyleOf(
+                                  ctx,
+                                  color: _wrap
+                                      ? colors.primary
+                                      : colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: MobileSpace.lg,
+                          vertical: MobileSpace.xs,
+                        ),
+                        child: Row(
+                          children: [
+                            LucideIcon(
+                              'type',
+                              size: 20,
+                              color: colors.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: MobileSpace.md),
+                            Expanded(
+                              child: Text(
+                                state.tr('字号', 'Font size'),
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ),
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: colors.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints.tightFor(
+                                      width: 34,
+                                      height: 32,
+                                    ),
+                                    padding: EdgeInsets.zero,
+                                    tooltip: state.tr('缩小字号', 'Decrease'),
+                                    onPressed: currentSize <= 10
+                                        ? null
+                                        : () {
+                                            state.haptic('selection');
+                                            setState(
+                                              () => _fontSize =
+                                                  (currentSize - 2)
+                                                      .clamp(10, 24)
+                                                      .toDouble(),
+                                            );
+                                            setMenuState(() {});
+                                          },
+                                    icon: const LucideIcon('minus', size: 16),
+                                  ),
+                                  SizedBox(
+                                    width: 24,
+                                    child: Text(
+                                      '$currentSize',
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.labelMedium,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints.tightFor(
+                                      width: 34,
+                                      height: 32,
+                                    ),
+                                    padding: EdgeInsets.zero,
+                                    tooltip: state.tr('放大字号', 'Increase'),
+                                    onPressed: currentSize >= 24
+                                        ? null
+                                        : () {
+                                            state.haptic('selection');
+                                            setState(
+                                              () => _fontSize =
+                                                  (currentSize + 2)
+                                                      .clamp(10, 24)
+                                                      .toDouble(),
+                                            );
+                                            setMenuState(() {});
+                                          },
+                                    icon: const LucideIcon('plus', size: 16),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
-    final action = await showMenuPanel<_FileAction>(anchor, [
-      if (source)
-        item(
-          _FileAction.wrap,
-          'wrap-text',
-          state.tr('自动换行', 'Word wrap'),
-          selected: _wrap,
-        ),
-      if (text != null)
-        item(_FileAction.jump, 'hash', state.tr('跳到行', 'Go to line')),
-      if (source) ...[
-        item(
-          _FileAction.larger,
-          'zoom-in',
-          state.tr('放大字号', 'Increase font size'),
-          trailing: Text(size.toStringAsFixed(0)),
-          enabled: size < 24,
-        ),
-        item(
-          _FileAction.smaller,
-          'zoom-out',
-          state.tr('缩小字号', 'Decrease font size'),
-          enabled: size > 10,
-        ),
-      ],
-      item(
-        _FileAction.openWith,
-        'external-link',
-        state.tr('用其他应用打开', 'Open with another app'),
-        enabled: !_downloading && state.isOnline(widget.project.desktopId),
-      ),
-      item(_FileAction.copyPath, 'link', state.tr('复制路径', 'Copy path')),
-      if (text != null)
-        item(
-          _FileAction.copyContent,
-          'copy',
-          state.tr('复制内容', 'Copy contents'),
-        ),
-      item(
-        _FileAction.download,
-        'download',
-        state.tr('下载文件', 'Download file'),
-        enabled: !_downloading && state.isOnline(widget.project.desktopId),
-      ),
-    ], width: 240);
     if (!mounted || action == null) return;
     switch (action) {
-      case _FileAction.wrap:
-        setState(() => _wrap = !_wrap);
-      case _FileAction.jump:
-        if (text != null) await _jump(text);
-      case _FileAction.larger:
-        setState(() => _fontSize = (size + 2).clamp(10, 24).toDouble());
-      case _FileAction.smaller:
-        setState(() => _fontSize = (size - 2).clamp(10, 24).toDouble());
       case _FileAction.openWith:
         await _openWith();
+      case _FileAction.forward:
+        await showFileForwardSheet(
+          context,
+          state,
+          desktopId: widget.project.desktopId,
+          path: widget.path,
+        );
+      case _FileAction.download:
+        await _download();
       case _FileAction.copyPath:
         await _copy(widget.path);
       case _FileAction.copyContent:
         if (text != null) await _copy(text);
-      case _FileAction.download:
-        await _download();
+      case _FileAction.jump:
+        if (text != null) await _jump(text);
     }
   }
 

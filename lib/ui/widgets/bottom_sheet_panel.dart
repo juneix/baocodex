@@ -60,32 +60,10 @@ Future<T?> showBottomSheetSurface<T>(
             minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: available),
-              child: DraggableScrollableSheet(
-                expand: false,
-                initialChildSize: SheetSize.medium.fraction,
-                minChildSize: 0.45,
-                maxChildSize: 0.92,
-                snap: true,
-                snapSizes: const [0.66, 0.92],
-                builder: (sheetContext, _) => wrapGlass(
-                  Column(
-                    children: [
-                      const SizedBox(height: 8),
-                      Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: Theme.of(sheetContext)
-                              .colorScheme
-                              .onSurfaceVariant
-                              .withValues(alpha: .35),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                      Expanded(child: builder(sheetContext)),
-                    ],
-                  ),
-                ),
+              child: _ExpandableSheetSurface(
+                available: available,
+                wrapGlass: wrapGlass,
+                builder: builder,
               ),
             ),
           ),
@@ -105,6 +83,104 @@ Future<T?> showBottomSheetSurface<T>(
     },
   ),
 );
+
+/// 可上拉展开的液态玻璃底部弹层：顶部拖拽条与标题栏上缘可直接拖动，
+/// 在 66% 与 92% 两档之间吸附，继续下拉过 45% 时关闭。
+class _ExpandableSheetSurface extends StatefulWidget {
+  const _ExpandableSheetSurface({
+    required this.available,
+    required this.wrapGlass,
+    required this.builder,
+  });
+
+  final double available;
+  final Widget Function(Widget child) wrapGlass;
+  final WidgetBuilder builder;
+
+  @override
+  State<_ExpandableSheetSurface> createState() =>
+      _ExpandableSheetSurfaceState();
+}
+
+class _ExpandableSheetSurfaceState extends State<_ExpandableSheetSurface> {
+  static const _initial = 0.66;
+  static const _expanded = 0.92;
+  static const _min = 0.42;
+
+  late double _fraction = _initial;
+  bool _dragging = false;
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    if (widget.available <= 0) return;
+    final delta = -details.delta.dy / widget.available;
+    setState(() {
+      _dragging = true;
+      _fraction = (_fraction + delta).clamp(0.2, _expanded);
+    });
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    setState(() => _dragging = false);
+    if (velocity > 650 || _fraction < _min) {
+      Navigator.pop(context);
+      return;
+    }
+    final double target;
+    if (velocity < -450) {
+      target = _expanded;
+    } else if (velocity > 250) {
+      target = _initial;
+    } else {
+      target = (_fraction - _initial).abs() < (_fraction - _expanded).abs()
+          ? _initial
+          : _expanded;
+    }
+    setState(() => _fraction = target);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final height = (widget.available * _fraction).clamp(0.0, widget.available);
+    return AnimatedContainer(
+      duration: _dragging ? Duration.zero : const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      height: height,
+      child: widget.wrapGlass(
+        Column(
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragUpdate: _onDragUpdate,
+              onVerticalDragEnd: _onDragEnd,
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(
+                  children: [
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurfaceVariant
+                            .withValues(alpha: .35),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(child: widget.builder(context)),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// 底部浮层共用固定标题、关闭按钮与安全区，长内容由调用方滚动。
 Future<T?> showBottomSheetPanel<T>(

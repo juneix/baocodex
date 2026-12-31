@@ -12,12 +12,42 @@ import '../../platform/file_export.dart';
 import '../../state/app_state.dart';
 import '../../state/upload_file.dart';
 import '../../theme/app_theme.dart';
+import '../conversations/chats_tab.dart';
 import '../files/local_file_preview.dart';
 import '../user_message.dart';
+import '../widgets/brand_status_view.dart';
 import '../widgets/bottom_sheet_panel.dart';
 import '../widgets/lucide_icon.dart';
 import '../widgets/mobile_widgets.dart';
 import 'chat_page.dart';
+
+/// 打开转发/外部分享的目标对话：会话切回主容器 [ChatsTab] 完整页面；
+/// Bot 先清回根路由再打开，避免在旧对话上层叠加。
+Future<void> _openForwardedTarget(
+  BuildContext context,
+  AppState state, {
+  BotRef? botRef,
+  SessionRef? sessionRef,
+}) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  navigator.popUntil((route) => route.isFirst);
+  if (sessionRef != null) {
+    ChatsTab.openSession(state, sessionRef);
+    return;
+  }
+  if (botRef == null) return;
+  await navigator.push(
+    MaterialPageRoute<void>(
+      builder: (_) => ChatPage(
+        state: state,
+        desktopId: botRef.desktopId,
+        sessionId: botRef.bot.session ?? 'bot:${botRef.bot.id}',
+        title: botRef.bot.name,
+        botId: botRef.bot.id,
+      ),
+    ),
+  );
+}
 
 /// 接收其他应用分享/打开的文件（支持任意类型，上限 8 MiB）：
 /// 先弹出目标对话选择（可预览文本格式右上角带 `view` 入口），
@@ -38,9 +68,6 @@ Future<void> showIncomingFileForwardSheet(
       RegExp(
         r'^(md|markdown|mdown|mkd|txt|log|json|ya?ml|toml|xml|csv|html?|css|js|ts|jsx|tsx|dart|kt|java|py|go|rs|sh|sql|c|cpp|h)$',
       ).hasMatch(ext);
-
-  final bots = state.bots.toList();
-  final sessions = state.sessions.take(25).toList();
 
   final target =
       await showBottomSheetPanel<
@@ -64,65 +91,95 @@ Future<void> showIncomingFileForwardSheet(
               },
             ),
         ],
-        builder: (sheetContext) => ListView(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-          children: [
-            if (bots.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                child: Text('Bots', style: MobileTheme.metaStyleOf(sheetContext)),
-              ),
-              for (final ref in bots)
-                ListTile(
-                  leading: const LucideIcon('bot', size: 20),
-                  title: Text(ref.bot.name),
-                  subtitle: Text(
-                    state.desktopName(ref.desktopId),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: MobileTheme.metaStyleOf(sheetContext),
+        builder: (sheetContext) => ListenableBuilder(
+          listenable: state,
+          builder: (_, _) {
+            final bots = state.bots.toList();
+            final sessions = state.sessions.take(25).toList();
+            if (bots.isEmpty && sessions.isEmpty) {
+              final connecting = state.desktops.any(
+                (d) => state.linkStatus(d.id).name == 'connecting',
+              );
+              final retryId = state.desktops.firstOrNull?.id;
+              return BrandStatusView(
+                logoSize: 56,
+                connecting: connecting,
+                title: connecting
+                    ? state.tr('正在连接电脑', 'Connecting to computer')
+                    : state.tr('无法连接电脑', 'Cannot connect to computer'),
+                subtitle: connecting
+                    ? state.tr('暂无对话', 'No conversations yet')
+                    : null,
+                retryLabel: state.tr('重试', 'Retry'),
+                onRetry: retryId == null
+                    ? null
+                    : () => state.retryConnection(retryId),
+              );
+            }
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+              children: [
+                if (bots.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                    child: Text(
+                      'Bots',
+                      style: MobileTheme.metaStyleOf(sheetContext),
+                    ),
                   ),
-                  onTap: () => Navigator.pop(sheetContext, (
-                    desktopId: ref.desktopId,
-                    botId: ref.bot.id,
-                    sessionId: null,
-                    name: ref.bot.name,
-                  )),
-                ),
-            ],
-            if (sessions.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-                child: Text(
-                  state.tr('最近对话', 'Recent conversations'),
-                  style: MobileTheme.metaStyleOf(sheetContext),
-                ),
-              ),
-              for (final ref in sessions)
-                ListTile(
-                  leading: const LucideIcon('message-circle', size: 20),
-                  title: Text(
-                    ref.session.title.isEmpty
-                        ? state.tr('未命名对话', 'Untitled')
-                        : ref.session.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  for (final ref in bots)
+                    ListTile(
+                      leading: const LucideIcon('bot', size: 20),
+                      title: Text(ref.bot.name),
+                      subtitle: Text(
+                        state.desktopName(ref.desktopId),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: MobileTheme.metaStyleOf(sheetContext),
+                      ),
+                      onTap: () => Navigator.pop(sheetContext, (
+                        desktopId: ref.desktopId,
+                        botId: ref.bot.id,
+                        sessionId: null,
+                        name: ref.bot.name,
+                      )),
+                    ),
+                ],
+                if (sessions.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                    child: Text(
+                      state.tr('最近对话', 'Recent conversations'),
+                      style: MobileTheme.metaStyleOf(sheetContext),
+                    ),
                   ),
-                  subtitle: Text(
-                    state.desktopName(ref.desktopId),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: MobileTheme.metaStyleOf(sheetContext),
-                  ),
-                  onTap: () => Navigator.pop(sheetContext, (
-                    desktopId: ref.desktopId,
-                    botId: null,
-                    sessionId: ref.session.id,
-                    name: ref.session.title,
-                  )),
-                ),
-            ],
-          ],
+                  for (final ref in sessions)
+                    ListTile(
+                      leading: const LucideIcon('message-circle', size: 20),
+                      title: Text(
+                        ref.session.title.isEmpty
+                            ? state.tr('未命名对话', 'Untitled')
+                            : ref.session.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        state.desktopName(ref.desktopId),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: MobileTheme.metaStyleOf(sheetContext),
+                      ),
+                      onTap: () => Navigator.pop(sheetContext, (
+                        desktopId: ref.desktopId,
+                        botId: null,
+                        sessionId: ref.session.id,
+                        name: ref.session.title,
+                      )),
+                    ),
+                ],
+              ],
+            );
+          },
         ),
       );
   if (target == null || !context.mounted) return;
@@ -192,22 +249,113 @@ Future<void> showIncomingFileForwardSheet(
   await state.setDraft(target.desktopId, draftKey, nextDraft);
   if (!context.mounted) return;
 
-  await openPage<void>(
+  await _openForwardedTarget(
     context,
-    ChatPage(
-      state: state,
-      desktopId: target.desktopId,
-      sessionId: botRef != null
-          ? (botRef.bot.session ?? 'bot:${botRef.bot.id}')
-          : sessionRef!.session.id,
-      projectId: sessionRef?.session.project,
-      title: botRef != null
-          ? botRef.bot.name
-          : (sessionRef!.session.title.isEmpty
-                ? state.tr('未命名对话', 'Untitled')
-                : sessionRef.session.title),
-      botId: botRef?.bot.id,
-    ),
+    state,
+    botRef: botRef,
+    sessionRef: sessionRef,
+  );
+}
+
+/// 将项目里的文件路径（`@path`）转发到目标 Bot 或对话的输入框草稿。
+Future<void> showFileForwardSheet(
+  BuildContext context,
+  AppState state, {
+  required String desktopId,
+  required String path,
+}) async {
+  final trimmed = path.trim();
+  if (trimmed.isEmpty) return;
+  final bots = state.bots.where((b) => b.desktopId == desktopId).toList();
+  final sessions = state.sessions
+      .where((s) => s.desktopId == desktopId)
+      .take(20)
+      .toList();
+  final target =
+      await showBottomSheetPanel<
+        ({String? botId, String? sessionId, String name})
+      >(
+        context,
+        title: state.tr('转发到对话…', 'Forward to chat…'),
+        closeLabel: state.tr('关闭', 'Close'),
+        size: SheetSize.medium,
+        builder: (sheetContext) => ListView(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+          children: [
+            if (bots.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: Text('Bots', style: MobileTheme.metaStyleOf(sheetContext)),
+              ),
+              for (final ref in bots)
+                ListTile(
+                  leading: const LucideIcon('bot', size: 20),
+                  title: Text(ref.bot.name),
+                  onTap: () => Navigator.pop(sheetContext, (
+                    botId: ref.bot.id,
+                    sessionId: null,
+                    name: ref.bot.name,
+                  )),
+                ),
+            ],
+            if (sessions.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                child: Text(
+                  state.tr('最近对话', 'Recent conversations'),
+                  style: MobileTheme.metaStyleOf(sheetContext),
+                ),
+              ),
+              for (final ref in sessions)
+                ListTile(
+                  leading: const LucideIcon('message-circle', size: 20),
+                  title: Text(
+                    ref.session.title.isEmpty
+                        ? state.tr('未命名对话', 'Untitled')
+                        : ref.session.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => Navigator.pop(sheetContext, (
+                    botId: null,
+                    sessionId: ref.session.id,
+                    name: ref.session.title,
+                  )),
+                ),
+            ],
+          ],
+        ),
+      );
+  if (target == null || !context.mounted) return;
+  final botRef = target.botId == null
+      ? null
+      : state.bots
+            .where((b) => b.desktopId == desktopId && b.bot.id == target.botId)
+            .firstOrNull;
+  final sessionRef = target.sessionId == null
+      ? null
+      : state.sessions
+            .where(
+              (s) =>
+                  s.desktopId == desktopId && s.session.id == target.sessionId,
+            )
+            .firstOrNull;
+  final draftKey = botRef != null
+      ? 'bot:${botRef.bot.id}'
+      : sessionRef?.session.id;
+  if (draftKey == null) return;
+  final existing = state.draft(desktopId, draftKey);
+  final refText = '@$trimmed';
+  final nextDraft = existing.trim().isEmpty
+      ? '$refText '
+      : '${existing.trimRight()}\n$refText ';
+  await state.setDraft(desktopId, draftKey, nextDraft);
+  if (!context.mounted) return;
+  await _openForwardedTarget(
+    context,
+    state,
+    botRef: botRef,
+    sessionRef: sessionRef,
   );
 }
 
@@ -316,22 +464,11 @@ Future<void> showForwardSheet(
   await state.setDraft(desktopId, draftKey, nextDraft);
   if (!context.mounted) return;
 
-  await openPage<void>(
+  await _openForwardedTarget(
     context,
-    ChatPage(
-      state: state,
-      desktopId: desktopId,
-      sessionId: botRef != null
-          ? (botRef.bot.session ?? 'bot:${botRef.bot.id}')
-          : sessionRef!.session.id,
-      projectId: sessionRef?.session.project,
-      title: botRef != null
-          ? botRef.bot.name
-          : (sessionRef!.session.title.isEmpty
-                ? state.tr('未命名对话', 'Untitled')
-                : sessionRef.session.title),
-      botId: botRef?.bot.id,
-    ),
+    state,
+    botRef: botRef,
+    sessionRef: sessionRef,
   );
 }
 
@@ -451,7 +588,7 @@ Future<void> saveReplyAsImage(
                         const SizedBox(height: 14),
                       ],
                       DefaultTextStyle.merge(
-                        style: TextStyle(color: ink, height: 1.6),
+                        style: TextStyle(color: ink, fontSize: 14, height: 1.55),
                         child: ChatMarkdown(
                           state: state,
                           desktopId: desktopId,
@@ -464,11 +601,11 @@ Future<void> saveReplyAsImage(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(5),
+                            borderRadius: BorderRadius.circular(4.5),
                             child: SvgPicture.asset(
                               'assets/icons/baocodex.svg',
-                              width: 20,
-                              height: 20,
+                              width: 18,
+                              height: 18,
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -515,6 +652,7 @@ Future<void> saveReplyAsImage(
                                       'baocodex_${DateTime.now().millisecondsSinceEpoch}.png',
                                   type: 'image/png',
                                 );
+                                state.haptic('success');
                                 if (sheetContext.mounted) {
                                   Navigator.pop(sheetContext);
                                   ScaffoldMessenger.of(context).showSnackBar(
@@ -555,6 +693,7 @@ Future<void> saveReplyAsImage(
                                   name:
                                       'baocodex_${DateTime.now().millisecondsSinceEpoch}',
                                 );
+                                state.haptic('success');
                                 if (sheetContext.mounted) {
                                   Navigator.pop(sheetContext);
                                   ScaffoldMessenger.of(context).showSnackBar(

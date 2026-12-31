@@ -154,6 +154,7 @@ class MessageView extends StatelessWidget {
     final String message;
     try {
       await ChatClipboard.copyMessage(text, images);
+      state.haptic('success');
       message = state.tr('已复制', 'Copied');
     } catch (_) {
       if (!context.mounted) return;

@@ -353,11 +353,18 @@ class _FileSourceViewState extends State<FileSourceView> {
     ];
   }
 
+  static const _maxHighlightLineLength = 2000;
+
   TextSpan _span(int index) {
     final line = _lines[index];
     if (line.isEmpty) return const TextSpan(text: '');
-    final tokens = _styledTokens(index);
     final matches = _lineMatches[index] ?? const [];
+    if (line.length > _maxHighlightLineLength && matches.isEmpty) {
+      return TextSpan(text: line);
+    }
+    final tokens = line.length > _maxHighlightLineLength
+        ? const <({int start, int end, TextStyle style})>[]
+        : _styledTokens(index);
     final cuts = {
       0,
       line.length,

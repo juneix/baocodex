@@ -183,6 +183,7 @@ class _ModelSettingsSheetState extends State<ModelSettingsSheet> {
       );
       if (!confirmed) return false;
     }
+    unawaited(widget.state.haptic('selection'));
     setState(() {
       _busy = true;
       _error = null;

@@ -77,7 +77,9 @@ extension _BotMessage on MessageView {
           )
         // 气泡是白的，里面的代码块要用白底上的浅灰。
         : MobileTheme.reading(context, child: _prose(text, selectable: false));
-    void press() => showBottomSheetPanel<void>(
+    void press() {
+      state.haptic('selection');
+      showBottomSheetPanel<void>(
       context,
       title: state.tr('消息操作', 'Message'),
       closeLabel: state.tr('关闭', 'Close'),
@@ -199,6 +201,7 @@ extension _BotMessage on MessageView {
         ],
       ),
     );
+    }
     final bubble = Flexible(
       child: _BotPressBubble(
         bubbleKey: ValueKey(user ? 'bot-user-bubble' : 'bot-answer-bubble'),
@@ -241,11 +244,20 @@ extension _BotMessage on MessageView {
               ],
       ),
     );
-    if (!user || value.images.isEmpty) return words;
+    final canSwipeQuote =
+        sticker == null && text.trim().isNotEmpty && onQuote != null;
+    final row = canSwipeQuote
+        ? _SwipeToQuote(
+            onHaptic: () => state.haptic('selection'),
+            onQuote: () => onQuote!(text),
+            child: words,
+          )
+        : words;
+    if (!user || value.images.isEmpty) return row;
     // 图片自成一条，不进气泡；只有图时也不留空气泡。
     return Column(
       children: [
-        if (text.isNotEmpty) words,
+        if (text.isNotEmpty) row,
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
@@ -389,6 +401,127 @@ class _BotAgentCard extends StatelessWidget {
 }
 
 /// 长按时提供轻微高亮与缩放反馈，同时保留外层 `BoxDecoration` 供测试与主题一致。
+/// Bot 页面专用：手指从右往左滑（←）露出右侧引用图标，过阈值震动回弹并触发引用。
+class _SwipeToQuote extends StatefulWidget {
+  const _SwipeToQuote({
+    required this.onQuote,
+    required this.onHaptic,
+    required this.child,
+  });
+
+  final VoidCallback onQuote;
+  final VoidCallback onHaptic;
+  final Widget child;
+
+  @override
+  State<_SwipeToQuote> createState() => _SwipeToQuoteState();
+}
+
+class _SwipeToQuoteState extends State<_SwipeToQuote>
+    with SingleTickerProviderStateMixin {
+  static const _trigger = 44.0;
+  static const _maxDrag = 60.0;
+
+  double _drag = 0;
+  bool _triggered = false;
+  late final AnimationController _snap = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 180),
+  )..addListener(() {
+      if (mounted) {
+        setState(() => _drag = _snapFrom * (1 - Curves.easeOutCubic.transform(_snap.value)));
+      }
+    });
+  double _snapFrom = 0;
+
+  @override
+  void dispose() {
+    _snap.dispose();
+    super.dispose();
+  }
+
+  void _update(DragUpdateDetails details) {
+    final dx = details.primaryDelta ?? 0;
+    if (_drag == 0 && dx >= 0) return;
+    _snap.stop();
+    final raw = (_drag + dx).clamp(-_maxDrag * 1.35, 0.0);
+    // 超过阈值后加一点阻尼，手感更柔和。
+    final next = raw < -_trigger
+        ? -_trigger - (-raw - _trigger) * 0.35
+        : raw;
+    final crossed = -next >= _trigger;
+    if (crossed && !_triggered) {
+      widget.onHaptic();
+    }
+    setState(() {
+      _drag = next.clamp(-_maxDrag, 0.0);
+      _triggered = crossed;
+    });
+  }
+
+  void _end() {
+    final fire = _triggered;
+    _triggered = false;
+    if (_drag != 0) {
+      _snapFrom = _drag;
+      _snap.forward(from: 0);
+    }
+    if (fire) widget.onQuote();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = (-_drag / _trigger).clamp(0.0, 1.0);
+    final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final circleAlpha = _triggered
+        ? (dark ? .20 : .13)
+        : (dark ? .14 : .08);
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragUpdate: _update,
+      onHorizontalDragEnd: (_) => _end(),
+      onHorizontalDragCancel: _end,
+      child: Stack(
+        alignment: Alignment.centerRight,
+        children: [
+          if (progress > 0.02)
+            Positioned(
+              right: 12,
+              child: Opacity(
+                opacity: progress,
+                child: Transform.scale(
+                  scale: _triggered ? 1.05 : 0.7 + 0.3 * progress,
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: colors.onSurface.withValues(alpha: circleAlpha),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: LucideIcon(
+                        'message-square-quote',
+                        size: 16,
+                        color: _triggered
+                            ? colors.onSurface
+                            : colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Transform.translate(
+            offset: Offset(_drag, 0),
+            child: widget.child,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _BotPressBubble extends StatefulWidget {
   const _BotPressBubble({
     required this.bubbleKey,

@@ -128,27 +128,27 @@ class _ChatEmptyStateState extends State<ChatEmptyState>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // 吉祥物居中，比之前更大。
+                  // 欢迎态吉祥物/Logo 统一 128。
                   Center(
                     child: widget.bot
                         ? Image.asset(
                             'assets/icons/bot.png',
                             key: const ValueKey('bot-mascot'),
-                            height: 176,
+                            height: 128,
                             fit: BoxFit.contain,
                             semanticLabel: state.tr('Bot 吉祥物', 'Bot mascot'),
                             errorBuilder: (_, _, _) => const SizedBox(
-                              height: 176,
-                              child: Center(child: LucideIcon('bot', size: 88)),
+                              height: 128,
+                              child: Center(child: LucideIcon('bot', size: 64)),
                             ),
                           )
                         : ClipRRect(
-                            borderRadius: BorderRadius.circular(26),
+                            borderRadius: BorderRadius.circular(28),
                             child: SvgPicture.asset(
                               'assets/icons/baocodex.svg',
                               key: const ValueKey('chat-logo'),
-                              width: 132,
-                              height: 132,
+                              width: 128,
+                              height: 128,
                             ),
                           ),
                   ),
