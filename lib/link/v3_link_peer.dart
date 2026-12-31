@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:bao_link/bao_link_io.dart';
 import 'package:bao_link/v3.dart';

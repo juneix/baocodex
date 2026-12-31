@@ -873,8 +873,8 @@ class _ChatsTabState extends State<ChatsTab> {
                                 ),
                                 const SizedBox(width: 4),
                                 IconButton(
-                                  key: const ValueKey('chat-open-files'),
-                                  tooltip: state.tr('文件', 'Files'),
+                                  key: const ValueKey('chat-open-more'),
+                                  tooltip: state.tr('更多', 'More'),
                                   style: IconButton.styleFrom(
                                     fixedSize: const Size(
                                       42,
@@ -892,8 +892,8 @@ class _ChatsTabState extends State<ChatsTab> {
                                         MaterialTapTargetSize.shrinkWrap,
                                     padding: EdgeInsets.zero,
                                   ),
-                                  icon: const LucideIcon('folder', size: 20),
-                                  onPressed: () => _openFiles(null),
+                                  icon: const LucideIcon('ellipsis', size: 20),
+                                  onPressed: null,
                                 ),
                               ],
                             ),
