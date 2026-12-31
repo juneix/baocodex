@@ -910,7 +910,7 @@ class _ChatPageState extends State<ChatPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                  SectionLabel(tr('快捷入口', 'Shortcuts')),
+                  SectionLabel(tr('项目', 'Project')),
                   if (widget.projectId != null)
                     row(
                       'files',

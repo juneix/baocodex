@@ -188,11 +188,13 @@ class QuotaController extends ChangeNotifier {
       for (final w in windows)
         if (w['leftPercent'] is num)
           () {
-            final label = switch (w['label']) {
-              final String s when s.trim().isNotEmpty => s.trim(),
-              _ => w['minutes'] == 300
-                  ? state.tr('5 小时', '5h')
-                  : state.tr('每周', 'Weekly'),
+            final label = switch (w['minutes']) {
+              300 => state.tr('5 小时', '5h'),
+              10080 => state.tr('每周', 'Weekly'),
+              _ => switch (w['label']) {
+                  final String s when s.trim().isNotEmpty => s.trim(),
+                  _ => state.tr('每周', 'Weekly'),
+                },
             };
             return '$label${state.tr('剩', ' left ')} ${(w['leftPercent'] as num).round()}%';
           }(),
@@ -468,11 +470,12 @@ class _QuotaPanelState extends State<QuotaPanel> {
   Widget _windowRow(BuildContext context, Map window, TextStyle ink, TextStyle meta) {
     final colors = Theme.of(context).colorScheme;
     final left = ((window['leftPercent'] as num?)?.toDouble() ?? 0).clamp(0, 100);
-    final color = left <= 10
+    final barColor = left <= 10
         ? colors.error
         : left <= 30
         ? MobileTheme.statusColorsOf(context).warning
         : MobileTheme.statusColorsOf(context).success;
+    final valueColor = left <= 30 ? barColor : colors.onSurface;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(
@@ -490,8 +493,9 @@ class _QuotaPanelState extends State<QuotaPanel> {
               ),
               const SizedBox(width: 8),
               Text(
-                tr('剩余 ${left.round()}%', '${left.round()}% left'),
-                style: MobileTheme.metaStyleOf(context, color: color),
+                tr('剩 ${left.round()}%', '${left.round()}% left'),
+                style: MobileTheme.metaStyleOf(context, color: valueColor)
+                    .copyWith(fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -501,7 +505,7 @@ class _QuotaPanelState extends State<QuotaPanel> {
             child: LinearProgressIndicator(
               minHeight: 5,
               value: left / 100,
-              color: color,
+              color: barColor,
               backgroundColor: colors.surfaceContainerHighest,
             ),
           ),
@@ -516,11 +520,13 @@ class _QuotaPanelState extends State<QuotaPanel> {
   }
 
   String _windowLabel(Map window, {bool compact = false}) =>
-      switch (window['label']) {
-        final String s when s.trim().isNotEmpty => s.trim(),
-        _ => window['minutes'] == 300
-            ? (compact ? tr('5 小时', '5h') : tr('5 小时', '5 hours'))
-            : tr('每周', 'Weekly'),
+      switch (window['minutes']) {
+        300 => compact ? tr('5 小时', '5h') : tr('5 小时', '5 hours'),
+        10080 => tr('每周', 'Weekly'),
+        _ => switch (window['label']) {
+            final String s when s.trim().isNotEmpty => s.trim(),
+            _ => tr('每周', 'Weekly'),
+          },
       };
   String _reset(DateTime value) {
     final span = value.difference(DateTime.now());
@@ -731,6 +737,15 @@ class _QuotaPanelState extends State<QuotaPanel> {
                   .where((w) => QuotaController.isSecondaryWindow(widget.provider, w))
                   .toList();
               final splitThird = mainWins.isNotEmpty && thirdWins.isNotEmpty;
+              final isAntigravity = widget.provider
+                  .toLowerCase()
+                  .contains('antigravity');
+              final primaryTitle = (splitThird && isAntigravity)
+                  ? 'Gemini'
+                  : '${account['displayName'] ?? account['id']}';
+              final accountSub = (splitThird && isAntigravity)
+                  ? '${account['displayName'] ?? account['id']}'
+                  : null;
               void switchPage(int next) {
                 final clamped = next.clamp(0, accounts.length - 1);
                 if (clamped == safePage) return;
@@ -753,8 +768,12 @@ class _QuotaPanelState extends State<QuotaPanel> {
                       margin: const EdgeInsets.only(top: 4),
                       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                       decoration: BoxDecoration(
-                        color: colors.surfaceContainer,
+                        color: colors.surfaceContainerLowest,
                         borderRadius: BorderRadius.circular(MobileSizes.radius),
+                        border: Border.all(
+                          color: colors.outlineVariant,
+                          width: .5,
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -763,10 +782,13 @@ class _QuotaPanelState extends State<QuotaPanel> {
                             children: [
                               Flexible(
                                 child: Text(
-                                  '${account['displayName'] ?? account['id']}',
+                                  primaryTitle,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodyMedium,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.copyWith(fontWeight: FontWeight.w600),
                                 ),
                               ),
                               if (account['plan'] case final String plan)
@@ -774,19 +796,39 @@ class _QuotaPanelState extends State<QuotaPanel> {
                                   padding: const EdgeInsets.only(left: 6),
                                   child: Text(plan, style: meta),
                                 ),
-                              if (account['current'] == true)
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 6),
+                              if (account['current'] == true) ...[
+                                const Spacer(),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.primary.withValues(alpha: .12),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
                                   child: Text(
-                                    tr('当前对话', 'Current conversation'),
+                                    tr('当前使用', 'In use'),
                                     style: MobileTheme.metaStyleOf(
                                       context,
                                       color: colors.primary,
                                     ),
                                   ),
                                 ),
+                              ],
                             ],
                           ),
+                          if (accountSub != null && accountSub.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                accountSub,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: ink,
+                              ),
+                            ),
                           if (account['enabled'] == false)
                             Text(tr('已停用', 'Disabled'), style: meta),
                           if (_time(account['limitedUntil']) case final until?
@@ -800,12 +842,6 @@ class _QuotaPanelState extends State<QuotaPanel> {
                                 context,
                                 color: colors.error,
                               ),
-                            ),
-                          if (splitThird &&
-                              widget.provider.toLowerCase().contains('antigravity'))
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Text('Gemini', style: meta),
                             ),
                           for (final window in (splitThird ? mainWins : accWindows))
                             _windowRow(context, window, ink, meta),
@@ -828,8 +864,12 @@ class _QuotaPanelState extends State<QuotaPanel> {
                         margin: const EdgeInsets.only(top: 10),
                         padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                         decoration: BoxDecoration(
-                          color: colors.surfaceContainer,
+                          color: colors.surfaceContainerLowest,
                           borderRadius: BorderRadius.circular(MobileSizes.radius),
+                          border: Border.all(
+                            color: colors.outlineVariant,
+                            width: .5,
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -842,7 +882,10 @@ class _QuotaPanelState extends State<QuotaPanel> {
                                   : tr('第三方模型', 'Third-party models'),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodyMedium,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(fontWeight: FontWeight.w600),
                             ),
                             for (final window in thirdWins)
                               _windowRow(context, window, ink, meta),

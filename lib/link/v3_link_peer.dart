@@ -99,7 +99,7 @@ final class V2PhonePeer implements PhonePeer {
 /// 纯 `baocode/v3` 会话适配器，对接电脑端 `V3WorkspaceService` 的 `fallbackRpcHandler`
 /// 和 `legacyEvent`（订阅号 `6`）事件推送。
 final class V3PhonePeer implements PhonePeer {
-  V3PhonePeer._(this._connection, this._peer) {
+  V3PhonePeer._(this._connection, this._peer, {this.mirror}) {
     _pushSub = _peer.subscribePush(legacyEventSubscriptionId).listen(
       _onPushMessage,
       onError: (Object _) {},
@@ -114,13 +114,17 @@ final class V3PhonePeer implements PhonePeer {
   /// 与电脑端 `V3PushSubscriptions.legacyEvent` 保持一致。
   static const int legacyEventSubscriptionId = 6;
 
-  factory V3PhonePeer.connect(IrohV3Connection connection) {
+  factory V3PhonePeer.connect(
+    IrohV3Connection connection, {
+    LinkSessionMirror? mirror,
+  }) {
     final peer = V3Peer(connection: connection);
-    return V3PhonePeer._(connection, peer);
+    return V3PhonePeer._(connection, peer, mirror: mirror);
   }
 
   final IrohV3Connection _connection;
   final V3Peer _peer;
+  final LinkSessionMirror? mirror;
   final _events = StreamController<LinkEvent>.broadcast();
   final _done = Completer<void>();
   StreamSubscription<V3PushMessage>? _pushSub;
@@ -134,7 +138,22 @@ final class V3PhonePeer implements PhonePeer {
       if (decoded is Map) {
         final name = decoded['event'];
         if (name is String) {
-          _events.add(LinkEvent(name, decoded['data']));
+          final data = decoded['data'];
+          final m = mirror;
+          if (name == LinkEvents.session &&
+              data is Map<String, Object?> &&
+              m != null) {
+            if (m.stale(data)) return;
+            final whole = m.apply(data);
+            _logPermissionChoices('delta', whole);
+            _events.add(
+              whole == null
+                  ? LinkEvent(LinkEvents.resync, {'session': data['session']})
+                  : LinkEvent(name, whole),
+            );
+            return;
+          }
+          _events.add(LinkEvent(name, data));
         }
       }
     } on Object {
@@ -178,17 +197,58 @@ final class V3PhonePeer implements PhonePeer {
     Duration timeout = const Duration(seconds: 30),
   ]) async {
     if (_closed) throw const LinkClosedException('closed');
+    final m = mirror;
+    if (method == LinkMethods.open && params['have'] == null) {
+      if ((m, params['session']) case (final mirror?, final String id)) {
+        if (mirror.have(id) case final have?) {
+          params = {...params, 'have': have};
+        }
+      }
+    }
+    if (method == LinkMethods.close && params['session'] is String) {
+      m?.closed(params['session']! as String);
+    }
     final bytes = Uint8List.fromList(utf8.encode(jsonEncode(params)));
     try {
       final response = await _peer.callRpc(method, bytes, timeout: timeout);
       if (response.payload.isEmpty) return null;
-      final decoded = jsonDecode(utf8.decode(response.payload));
-      if (decoded is Map &&
-          decoded.length == 1 &&
-          decoded.containsKey('result')) {
-        return decoded['result'];
+      var result = jsonDecode(utf8.decode(response.payload));
+      if (result is Map &&
+          result.length == 1 &&
+          result.containsKey('result')) {
+        result = result['result'];
       }
-      return decoded;
+      if (m != null && !_closed && !_events.isClosed) {
+        switch ((method, result)) {
+          case (LinkMethods.open, _):
+            final session = params['session'];
+            final update =
+                result is Map<String, Object?> && result['session'] == session
+                ? result
+                : <String, Object?>{'session': session};
+            final whole = m.opened(update);
+            _logPermissionChoices('open', whole);
+            final event = whole != null
+                ? LinkEvent(LinkEvents.session, whole)
+                : LinkEvent(LinkEvents.resync, {'session': session});
+            _events.add(event);
+            result = event.name == LinkEvents.session ? event.data : null;
+          case (LinkMethods.earlier, final Map<String, Object?> map)
+              when map['items'] is List<Object?>:
+            if (params['session'] case final String session) {
+              final items = map['items']! as List<Object?>;
+              m.earlier(session, items);
+              _events.add(
+                LinkEvent(LinkEvents.earlier, {
+                  'session': session,
+                  'items': items,
+                  'earlier': map['earlier'],
+                }),
+              );
+            }
+        }
+      }
+      return result;
     } on V3ClosedException catch (error) {
       linkLog('v3 rpc closed method=$method reason=${error.reason}');
       throw LinkClosedException(error.reason);
@@ -229,14 +289,51 @@ final class V3PhonePeer implements PhonePeer {
   );
 
   @override
-  Future<Object?> probe(Duration timeout) =>
-      call(LinkMethods.state, const {}, timeout);
+  Future<Object?> probe(Duration timeout) async {
+    if (_closed) throw const LinkClosedException('closed');
+    try {
+      final rtt = await _peer.ping(timeout: timeout);
+      linkLog(
+        'v3 ping ok remote=${shortPeerId(_connection.remote)} rtt=${rtt.inMilliseconds}ms',
+      );
+      return null;
+    } on V3ClosedException catch (error) {
+      linkLog(
+        'v3 ping closed remote=${shortPeerId(_connection.remote)} reason=${error.reason}',
+      );
+      throw LinkClosedException(error.reason);
+    } on V3ProtocolException catch (error) {
+      linkLog(
+        'v3 ping error remote=${shortPeerId(_connection.remote)} code=${error.code.name} msg=${error.message}',
+      );
+      if (error.code == ErrorCode.ERROR_CODE_DEADLINE_EXCEEDED) {
+        throw TimeoutException('ping took too long', timeout);
+      }
+      throw LinkRemoteException(_mapErrorCode(error.code), error.message);
+    }
+  }
 
   @override
   Future<void> close() async {
     if (_closed) return;
     _finish();
     await _peer.close();
+  }
+
+  static void _logPermissionChoices(String source, Map<String, Object?>? whole) {
+    final choices = whole?['choices'];
+    if (choices is! List) return;
+    for (final c in choices) {
+      if (c is Map && c['kind'] == 'permission') {
+        final ids = [
+          for (final o in (c['options'] as List? ?? const []))
+            if (o is Map && o['id'] != null) '${o['id']}',
+        ];
+        linkLog(
+          'choices($source) permission selected=${c['selected']} options=[${ids.join(',')}]',
+        );
+      }
+    }
   }
 
   static String _mapErrorCode(ErrorCode code) => switch (code) {

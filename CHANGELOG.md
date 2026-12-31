@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.6
+
+- Improve foreground connection probing and recovery.
+- Fix empty model list over V3 connections.
+- Align quota sheet and sidebar display.
+
 ## 1.2.5
 
 - Fixes duplicate reconnects and stale address growth.

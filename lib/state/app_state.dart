@@ -102,6 +102,7 @@ class AppState extends ChangeNotifier {
   void setForeground(bool value) {
     if (_disposed || foreground == value) return;
     foreground = value;
+    link.setAway(!value);
     _syncLiveActivity();
   }
 
@@ -1137,6 +1138,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> _resume() async {
     link.networkChanged();
+    unawaited(link.forceNetworkChange().catchError((Object _) {}));
     unawaited(discovery.refresh().catchError((Object _) {}));
     final checking = link.verifyConnections().catchError((Object _) {});
     final syncing = _subscriptions.refreshRetained(isOnline);

@@ -326,9 +326,10 @@ class PhoneLink extends ChangeNotifier {
     });
     var alive = true;
     try {
-      final state = _map(await peer.probe(timeout));
+      final reply = await peer.probe(timeout);
       _replied(id, peer, request);
-      if (current()) {
+      if (reply is Map && current()) {
+        final state = _map(reply);
         _states[id] = Map.unmodifiable(state);
         _adoptPolicy(id, state);
       }
@@ -338,8 +339,14 @@ class PhoneLink extends ChangeNotifier {
     } on TimeoutException {
       // 只认探测后发起的往返，不能用旧请求的迟到回复保活。
       alive = (_replies[peer] ?? 0) > request;
-    } on Object {
+      if (!alive) {
+        linkLog('verify timeout id=${shortPeerId(id)}');
+      }
+    } on Object catch (error) {
       alive = false;
+      linkLog(
+        'verify failed id=${shortPeerId(id)} error=${error.runtimeType}: $error',
+      );
     } finally {
       showing.cancel();
     }
@@ -529,6 +536,30 @@ class PhoneLink extends ChangeNotifier {
 
   void networkChanged() => _node?.networkChanged();
 
+  void setAway(bool away) {
+    if (_disposed) return;
+    for (final MapEntry(key: id, value: peer) in _peers.entries) {
+      if (peer is! V3PhonePeer) continue;
+      unawaited(
+        peer.call('away', {'away': away}, const Duration(seconds: 5)).then(
+          (_) {},
+          onError: (Object error) {
+            linkLog('away($away) failed id=${shortPeerId(id)} error=$error');
+          },
+        ),
+      );
+    }
+  }
+
+  Future<void> forceNetworkChange() async {
+    final node = _node;
+    if (node is! IrohLinkNode) return;
+    final result = await node.forceNetworkChange();
+    linkLog(
+      'forceNetworkChange triggered=${result.triggered} penaltiesCleared=${result.penaltiesCleared} relaysRefreshed=${result.relaysRefreshed}',
+    );
+  }
+
   Future<PhonePeer> _open(LinkAddress address, {bool pairing = false}) async {
     final node = await _getNode();
     _checkAlive();
@@ -565,7 +596,8 @@ class PhoneLink extends ChangeNotifier {
         _checkAlive();
         throw const LinkClosedException('设备公钥与配对记录不匹配');
       }
-      peer = V3PhonePeer.connect(connection);
+      final mirror = _mirrors.putIfAbsent(address.id, LinkSessionMirror.new);
+      peer = V3PhonePeer.connect(connection, mirror: mirror);
     } else {
       linkLog(
         'dial v2 id=${shortPeerId(address.id)} pairing=$pairing relays=${target.relays.length} addrs=${target.addrs.length}',
