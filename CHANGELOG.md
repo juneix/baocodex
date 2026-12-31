@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.4
+
+- Fixes Protocol v3 desktop connection failures.
+- Adds diagnostic connection logging.
+
 ## 1.2.3
 
 - Upgrade daily connections to Protocol v3.

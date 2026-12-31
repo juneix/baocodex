@@ -5,6 +5,12 @@ import 'dart:typed_data';
 import 'package:bao_link/bao_link_io.dart';
 import 'package:bao_link/v3.dart';
 import 'package:bao_proto/bao_proto.dart';
+import 'package:flutter/foundation.dart';
+
+/// 连接层诊断日志：输出到 Android logcat (`flutter` tag)，不记录令牌或正文。
+void linkLog(String message) => debugPrint('[baocodex-link] $message');
+
+String shortPeerId(String id) => id.length <= 8 ? id : id.substring(0, 8);
 
 /// 手机端对已连接会话的统一抽象。
 /// 真机连接走纯 `baocode/v3`（[V3PhonePeer]），单元测试注入的内存替身走 [V2PhonePeer]。
@@ -137,9 +143,10 @@ final class V3PhonePeer implements PhonePeer {
     }
   }
 
-  void _finish() {
+  void _finish([String reason = 'closed']) {
     if (_closed) return;
     _closed = true;
+    linkLog('v3 closed remote=${shortPeerId(_connection.remote)} reason=$reason');
     unawaited(_pushSub?.cancel());
     _pushSub = null;
     if (!_events.isClosed) {
@@ -184,14 +191,19 @@ final class V3PhonePeer implements PhonePeer {
       }
       return decoded;
     } on V3ClosedException catch (error) {
+      linkLog('v3 rpc closed method=$method reason=${error.reason}');
       throw LinkClosedException(error.reason);
     } on V3ProtocolException catch (error) {
+      linkLog(
+        'v3 rpc error method=$method code=${error.code.name} msg=${error.message}',
+      );
       if (error.code == ErrorCode.ERROR_CODE_DEADLINE_EXCEEDED &&
           error.message.startsWith('RPC $method timed out after ')) {
         throw TimeoutException('$method took too long', timeout);
       }
       throw LinkRemoteException(_mapErrorCode(error.code), error.message);
     } on FormatException catch (error) {
+      linkLog('v3 rpc decode error method=$method msg=${error.message}');
       throw LinkRemoteException('failed', error.message);
     }
   }

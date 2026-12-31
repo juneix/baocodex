@@ -545,14 +545,31 @@ class PhoneLink extends ChangeNotifier {
     );
     final PhonePeer peer;
     if (node is IrohLinkNode && !pairing) {
+      linkLog(
+        'dial v3 id=${shortPeerId(address.id)} relays=${target.relays.length} addrs=${target.addrs.length}',
+      );
       final connection = await node.connectV3(target);
+      if (connection.remote.isEmpty) {
+        await connection.handshakeConfirmedFuture.timeout(
+          const Duration(seconds: 10),
+        );
+      }
+      linkLog(
+        'connected v3 alpn=${connection.negotiatedAlpn} remote=${shortPeerId(connection.remote)} 0rtt=${connection.zeroRttStatus}',
+      );
       if (_disposed || connection.remote != address.id) {
+        linkLog(
+          'v3 remote mismatch expected=${shortPeerId(address.id)} actual=${shortPeerId(connection.remote)} disposed=$_disposed',
+        );
         connection.close();
         _checkAlive();
         throw const LinkClosedException('设备公钥与配对记录不匹配');
       }
       peer = V3PhonePeer.connect(connection);
     } else {
+      linkLog(
+        'dial v2 id=${shortPeerId(address.id)} pairing=$pairing relays=${target.relays.length} addrs=${target.addrs.length}',
+      );
       final connection = await node.connect(target);
       if (_disposed || connection.remote != address.id) {
         connection.close();
@@ -970,18 +987,27 @@ class PhoneLink extends ChangeNotifier {
         await peer.close();
         return;
       }
-      final hello = _map(await peer.call(LinkMethods.hello, await _hello()));
-      if (hello['pairing'] == true) {
-        throw const LinkRemoteException(
-          'unpaired',
-          'Desktop no longer trusts this phone',
-        );
+      final Map<String, Object?> intro;
+      Map<String, Object?>? initialState;
+      if (peer is V3PhonePeer) {
+        // V3 已在 iroh TLS 层完成 Ed25519 鉴权，电脑端 V3WorkspaceService 不处理 legacy hello。
+        initialState = _map(await peer.call(LinkMethods.state));
+        intro = initialState;
+      } else {
+        final hello = _map(await peer.call(LinkMethods.hello, await _hello()));
+        if (hello['pairing'] == true) {
+          throw const LinkRemoteException(
+            'unpaired',
+            'Desktop no longer trusts this phone',
+          );
+        }
+        intro = hello;
       }
       if (!current()) {
         await peer.close();
         return;
       }
-      final introduced = _introduced(desktop, hello);
+      final introduced = _introduced(desktop, intro);
       final changed =
           jsonEncode(introduced.toJson()) != jsonEncode(desktop.toJson());
       _desktops[desktopId] = introduced;
@@ -999,12 +1025,24 @@ class PhoneLink extends ChangeNotifier {
         return;
       }
       _attach(desktopId, peer);
+      if (initialState != null) {
+        _states[desktopId] = Map.unmodifiable(initialState);
+      }
       _delays.remove(desktopId);
       _connecting.remove(desktopId);
       _changed();
       _syncNode();
-      await _refreshState(desktopId, peer);
-    } catch (_) {
+      if (initialState != null) {
+        _adoptPolicy(desktopId, initialState);
+        linkLog('online v3 id=${shortPeerId(desktopId)}');
+      } else {
+        await _refreshState(desktopId, peer);
+        linkLog('online v2 id=${shortPeerId(desktopId)}');
+      }
+    } catch (error) {
+      linkLog(
+        'reconnect failed id=${shortPeerId(desktopId)} error=${error.runtimeType}: $error',
+      );
       if (peer != null) await peer.close();
       if (current()) {
         _connecting.remove(desktopId);
