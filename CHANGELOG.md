@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.5
+
+- Fixes duplicate reconnects and stale address growth.
+- Aggregates usage quotas across opened conversations.
+- Adds quota diagnostic logging.
+
 ## 1.2.4
 
 - Fixes Protocol v3 desktop connection failures.

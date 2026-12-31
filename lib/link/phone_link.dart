@@ -614,10 +614,17 @@ class PhoneLink extends ChangeNotifier {
         laptop: device['laptop'] is bool
             ? device['laptop'] as bool
             : desktop.laptop,
-        addresses: {
-          ...?(device['addrs'] as List?)?.whereType<String>(),
-          ...desktop.addresses,
-        }.toList(),
+        addresses: () {
+          final fresh = (device['addrs'] as List?)
+              ?.whereType<String>()
+              .where((a) => a.isNotEmpty)
+              .toSet()
+              .toList();
+          final list = (fresh != null && fresh.isNotEmpty)
+              ? fresh
+              : desktop.addresses.toSet().toList();
+          return list.length > 16 ? list.sublist(0, 16) : list;
+        }(),
       ),
       device,
     );
@@ -962,6 +969,11 @@ class PhoneLink extends ChangeNotifier {
       return;
     }
     _timers.remove(desktopId)?.cancel();
+    if (_dialing.contains(desktopId) && !reportFailure) {
+      if (!background && _connecting.add(desktopId)) _changed();
+      linkLog('reconnect skip (already dialing) id=${shortPeerId(desktopId)}');
+      return;
+    }
     final generation = (_generations[desktopId] ?? 0) + 1;
     _generations[desktopId] = generation;
     bool current() =>

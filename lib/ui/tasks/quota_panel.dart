@@ -4,6 +4,7 @@ import 'package:bao_link/bao_link.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../link/v3_link_peer.dart' show linkLog;
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/lucide_icon.dart';
@@ -210,6 +211,13 @@ class QuotaController extends ChangeNotifier {
       final normalized = _normalizeQuota(activeQuota);
       _mergeIntoCache(state, desktopId, normalized);
     }
+    for (final ref in state.sessions) {
+      if (ref.desktopId != desktopId) continue;
+      final quota = state.peekBuffer(desktopId, ref.session.id)?.quota;
+      if (quota == null) continue;
+      final normalized = _normalizeQuota(quota);
+      _mergeIntoCache(state, desktopId, normalized);
+    }
     final providers = _cache[state]?[desktopId];
     if (providers == null || providers.isEmpty) return const [];
     final list = [
@@ -292,11 +300,25 @@ class QuotaController extends ChangeNotifier {
     if (quotaData != null) {
       final normalized = _normalizeQuota(quotaData);
       if (normalized.isNotEmpty) {
+        _logQuota('buffer', normalized);
         _mergeIntoCache(state, desktopId, normalized);
         _providers = [...(_cache[state]?[desktopId] ?? normalized)];
         _schedule();
         if (!_disposed) notifyListeners();
       }
+    }
+  }
+
+  static void _logQuota(String source, List<Map> providers) {
+    for (final p in providers) {
+      final id = '${p['id'] ?? ''}';
+      final accs = (p['accounts'] as List? ?? []).whereType<Map>().toList();
+      final wins = [
+        for (final a in accs)
+          for (final w in (a['windows'] as List? ?? []).whereType<Map>())
+            '${w['label'] ?? w['minutes'] ?? '?'}:${w['leftPercent']}',
+      ];
+      linkLog('quota($source) provider=$id accounts=${accs.length} windows=[${wins.join(',')}]');
     }
   }
 
@@ -366,6 +388,7 @@ class QuotaController extends ChangeNotifier {
       if (_disposed) return;
       final incoming = _normalizeQuota(result);
       if (incoming.isNotEmpty) {
+        _logQuota('rpc', incoming);
         _mergeIntoCache(state, desktopId, incoming);
         _providers = [...(_cache[state]?[desktopId] ?? incoming)];
         _schedule();
