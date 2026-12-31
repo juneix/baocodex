@@ -159,7 +159,7 @@ class LinkBot {
   /// web's and its own only). Else it has all an agent has.
   final bool chatOnly;
 
-  /// May contact the user first; independent of agent activity notifications.
+  /// Whether it may write to the user first (a desktop before it: yes).
   final bool writesFirst;
 
   /// Its conversation's id ([SessionSummary.id]'s kind).

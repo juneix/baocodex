@@ -13,12 +13,13 @@
   - `1b10c8e0`：`lib/chat/message_view_bot.dart` 的 `_BotAgentCard` 兼容 `SessionSummary.alias` 匹配与跳转。
   - 第二批协议扩展：`fd4da35e` / `8a0aeb60`（排队消息 `queued` 及 `cancelQueued` / `sendQueuedNow` / `moveQueued` / `setQueuedHeld`）、`75b594ef`（`LinkTask.stoppable`）、`81a874a0`（`polishPrompt` / `cancelPolishPrompt`）。
 - 保留本地可选方法 `quota`（额度查询），声明在 `vendor/bao_link/lib/src/protocol.dart`。官方电脑端不支持时，手机端显示「此电脑不支持额度查询」，不影响其他功能。
-- `vendor/bao_link/lib/src/peer.dart` 保留本地连接恢复修补：请求写失败及时返回，独立流写失败复位该流，无等待方的控制消息写失败结束连接；独立流超时包含开流等待，迟到的流不再发送请求。回前台 `state` 探测使用独立请求流；256 KiB 及以上消息在工作 isolate 解析，控制流按原顺序应用结果。
-- 同步 `vendor/` 时只比对差异并选择性合入，保留 `quota` 与上述修补，不整目录覆盖。
+- `vendor/bao_link/lib/src/peer.dart` 保留 `probe(Duration timeout)`（供现有单测和内存替身使用）。
+- 日常连接与重连已切换至纯 Protocol v3（`baocode/v3`），基于 BaoCode 桌面端 `v2.0.21` 同步 `vendor/bao_proto`、`vendor/bao_iroh`、`vendor/bao_link`；`lib/link/v3_link_peer.dart` 提供 `V3PhonePeer` 适配器对接 `V3Peer.callRpc` 与 `legacyEvent`（订阅号 `6`），`lib/link/phone_link.dart` 使用 `bindDual`，已配对连接只走 `connectV3` 不回落 v2，仅扫码/局域网首次配对保留 v2 通道对接电脑端 `onLegacyPeer`。
+- 同步 `vendor/` 时只比对差异并选择性合入，保留 `quota` 与本地 `polishPrompt` / `cancelPolishPrompt`。
 
 ## 兼容约定
 
-- 只用 link v2：iroh/QUIC、Ed25519、ALPN `baocode/link/2`。旧的 X25519 配对记录保留并标为「需要重新配对」，不自动信任，也不自动拨号。
+- 日常连接只用 Protocol v3：iroh/QUIC、Ed25519、ALPN `baocode/v3`（启用 0-RTT），无 v2 回落；首次扫码/局域网配对暂走 `baocode/link/2`（后续迁至 Mesh 8 位短码配对），单元测试通过 `V2PhonePeer` 兼容内存 `LinkNode` 替身。旧的 X25519 配对记录保留并标为「需要重新配对」，不自动信任，也不自动拨号。
 - 中继以电脑公布的策略为准：direct 电脑不碰任何中继；配对时在 hello 之前只走局域网地址。
 - 断线不重放写请求；增量补丁对不上基线时重新打开订阅。
 

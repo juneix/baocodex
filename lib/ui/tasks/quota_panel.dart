@@ -128,13 +128,61 @@ class QuotaController extends ChangeNotifier {
     map[desktopId] = merged;
   }
 
+  static bool isThirdPartyWindow(Map window) {
+    final label = '${window['label'] ?? ''}'.toLowerCase();
+    return label.contains('claude') ||
+        label.contains('anthropic') ||
+        label.contains('gpt') ||
+        label.contains('openai') ||
+        label.contains('chatgpt');
+  }
+
+  static bool isSecondaryWindow(String providerId, Map window) {
+    if (isThirdPartyWindow(window)) return true;
+    final label = '${window['label'] ?? ''}'.trim().toLowerCase();
+    if (providerId.toLowerCase().contains('workbuddy') &&
+        label.isNotEmpty &&
+        label != 'credits' &&
+        label != '积分') {
+      return true;
+    }
+    return false;
+  }
+
+  static bool isTemporaryCreditWindow(Map window) {
+    final label = '${window['label'] ?? ''}'.toLowerCase();
+    return label.contains('签到') ||
+        label.contains('活动') ||
+        label.contains('奖励') ||
+        label.contains('临时') ||
+        label.contains('一次性') ||
+        label.contains('checkin') ||
+        label.contains('check-in') ||
+        label.contains('bonus') ||
+        label.contains('one-time');
+  }
+
+  static List<Map> visibleWindows(String providerId, List<Map> windows) {
+    if (!providerId.toLowerCase().contains('workbuddy')) return windows;
+    final core = windows.where((w) => !isTemporaryCreditWindow(w)).toList();
+    return core.isNotEmpty ? core : windows;
+  }
+
   static String? _summaryFor(AppState state, Map provider) {
     final accounts = (provider['accounts'] as List? ?? []).whereType<Map>();
     final current =
         accounts.where((a) => a['current'] == true).firstOrNull ??
         accounts.firstOrNull;
     if (current == null) return null;
-    final windows = (current['windows'] as List? ?? []).whereType<Map>();
+    final rawWindows = (current['windows'] as List? ?? [])
+        .whereType<Map>()
+        .toList();
+    final providerId = '${provider['id'] ?? ''}';
+    final filtered = visibleWindows(providerId, rawWindows);
+    final primary = filtered
+        .where((w) => !isSecondaryWindow(providerId, w))
+        .toList();
+    final windows = primary.isNotEmpty ? primary : filtered;
     final parts = [
       for (final w in windows)
         if (w['leftPercent'] is num)
@@ -166,12 +214,14 @@ class QuotaController extends ChangeNotifier {
     if (providers == null || providers.isEmpty) return const [];
     final list = [
       for (final p in providers)
-        if (p['id'] is String && (p['id'] as String).isNotEmpty)
+        if (p['id'] is String &&
+            (p['id'] as String).isNotEmpty &&
+            _summaryFor(state, p) case final summary?)
           (
             id: p['id'] as String,
             name: providerName(p['id'] as String),
             title: providerLabel(state, p['id'] as String),
-            summary: _summaryFor(state, p),
+            summary: summary,
           ),
     ];
     list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
@@ -273,12 +323,18 @@ class QuotaController extends ChangeNotifier {
       'id': providerId,
       'accounts': accountsList.map((acc) {
         final name = acc['displayName'] ?? acc['name'] ?? acc['id'] ?? '';
-        final windows = (acc['windows'] as List? ?? []).whereType<Map>().map((w) => {
-          'minutes': w['minutes'] ?? 300,
-          'leftPercent': w['leftPercent'] ?? w['left'] ?? 0,
-          'resetsAt': w['resetsAt'] ?? w['resets'],
-          if (w['label'] is String && (w['label'] as String).isNotEmpty)
-            'label': w['label'],
+        final windows = (acc['windows'] as List? ?? []).whereType<Map>().map((w) {
+          final label = (w['label'] is String && (w['label'] as String).isNotEmpty)
+              ? w['label'] as String
+              : (w['name'] is String && (w['name'] as String).isNotEmpty)
+              ? w['name'] as String
+              : null;
+          return {
+            'minutes': w['minutes'] ?? 300,
+            'leftPercent': w['leftPercent'] ?? w['left'] ?? 0,
+            'resetsAt': w['resetsAt'] ?? w['resets'],
+            if (label != null) 'label': label,
+          };
         }).toList();
         return {
           'id': acc['id'] ?? name,
@@ -380,12 +436,70 @@ class QuotaPanel extends StatefulWidget {
 }
 
 class _QuotaPanelState extends State<QuotaPanel> {
+  int _page = 0;
   bool get _open => widget.controller.isOpen(widget.provider);
   String tr(String zh, String en) => widget.controller.state.tr(zh, en);
   DateTime? _time(Object? value) => value is num
       ? DateTime.fromMillisecondsSinceEpoch(value.toInt()).toLocal()
       : null;
   String _clock(DateTime value) => formatClock(value);
+  Widget _windowRow(BuildContext context, Map window, TextStyle ink, TextStyle meta) {
+    final colors = Theme.of(context).colorScheme;
+    final left = ((window['leftPercent'] as num?)?.toDouble() ?? 0).clamp(0, 100);
+    final color = left <= 10
+        ? colors.error
+        : left <= 30
+        ? MobileTheme.statusColorsOf(context).warning
+        : MobileTheme.statusColorsOf(context).success;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _windowLabel(window),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ink,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                tr('剩余 ${left.round()}%', '${left.round()}% left'),
+                style: MobileTheme.metaStyleOf(context, color: color),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              minHeight: 5,
+              value: left / 100,
+              color: color,
+              backgroundColor: colors.surfaceContainerHighest,
+            ),
+          ),
+          if (_time(window['resetsAt']) case final reset?)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(_reset(reset), style: meta),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _windowLabel(Map window, {bool compact = false}) =>
+      switch (window['label']) {
+        final String s when s.trim().isNotEmpty => s.trim(),
+        _ => window['minutes'] == 300
+            ? (compact ? tr('5 小时', '5h') : tr('5 小时', '5 hours'))
+            : tr('每周', 'Weekly'),
+      };
   String _reset(DateTime value) {
     final span = value.difference(DateTime.now());
     if (span.isNegative) return tr('即将重置', 'Resetting soon');
@@ -460,13 +574,20 @@ class _QuotaPanelState extends State<QuotaPanel> {
     final current = accounts
         .where((account) => account['current'] == true)
         .firstOrNull;
-    final windows = (current?['windows'] as List? ?? [])
+    final rawWindows = (current?['windows'] as List? ?? [])
         .whereType<Map>()
         .toList();
+    final filteredWindows = QuotaController.visibleWindows(
+      widget.provider,
+      rawWindows,
+    );
+    final primaryWindows =
+        filteredWindows.where((w) => !QuotaController.isThirdPartyWindow(w)).toList();
+    final windows = primaryWindows.isNotEmpty ? primaryWindows : filteredWindows;
     var summary = windows
         .map(
           (window) =>
-              '${window['minutes'] == 300 ? tr('5 小时', '5h') : tr('每周', 'Weekly')}${tr('剩', ' left ')} ${(window['leftPercent'] as num).round()}%',
+              '${_windowLabel(window, compact: true)}${tr('剩', ' left ')} ${(window['leftPercent'] as num).round()}%',
         )
         .join(' · ');
     if (accounts.length > 1) {
@@ -572,162 +693,194 @@ class _QuotaPanelState extends State<QuotaPanel> {
           ],
         ),
         // Whole, in the sheet's own scroll: no box scrolling inside it.
-        if (widget.alwaysExpanded || _open)
-          Container(
-            margin: const EdgeInsets.only(top: 4),
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainer,
-              borderRadius: BorderRadius.circular(MobileSizes.radius),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (index, account) in accounts.indexed) ...[
-                  if (index > 0)
-                    Divider(height: 1, color: colors.outlineVariant),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                '${account['displayName'] ?? account['id']}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodyMedium,
+        if (widget.alwaysExpanded || _open) ...[
+          Builder(
+            builder: (context) {
+              final safePage = _page.clamp(0, accounts.length - 1);
+              final account = accounts[safePage];
+              final accWindows = QuotaController.visibleWindows(
+                widget.provider,
+                (account['windows'] as List? ?? []).whereType<Map>().toList(),
+              );
+              final mainWins = accWindows
+                  .where((w) => !QuotaController.isSecondaryWindow(widget.provider, w))
+                  .toList();
+              final thirdWins = accWindows
+                  .where((w) => QuotaController.isSecondaryWindow(widget.provider, w))
+                  .toList();
+              final splitThird = mainWins.isNotEmpty && thirdWins.isNotEmpty;
+              void switchPage(int next) {
+                final clamped = next.clamp(0, accounts.length - 1);
+                if (clamped == safePage) return;
+                widget.controller.state.haptic('selection');
+                setState(() => _page = clamped);
+              }
+
+              return GestureDetector(
+                onHorizontalDragEnd: accounts.length > 1
+                    ? (details) {
+                        final v = details.primaryVelocity ?? 0;
+                        if (v < -200) switchPage(safePage + 1);
+                        if (v > 200) switchPage(safePage - 1);
+                      }
+                    : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      margin: const EdgeInsets.only(top: 4),
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainer,
+                        borderRadius: BorderRadius.circular(MobileSizes.radius),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  '${account['displayName'] ?? account['id']}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                              ),
+                              if (account['plan'] case final String plan)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 6),
+                                  child: Text(plan, style: meta),
+                                ),
+                              if (account['current'] == true)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 6),
+                                  child: Text(
+                                    tr('当前对话', 'Current conversation'),
+                                    style: MobileTheme.metaStyleOf(
+                                      context,
+                                      color: colors.primary,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          if (account['enabled'] == false)
+                            Text(tr('已停用', 'Disabled'), style: meta),
+                          if (_time(account['limitedUntil']) case final until?
+                              when until.isAfter(DateTime.now()))
+                            Text(
+                              tr(
+                                '${DateUtils.isSameDay(until, DateTime.now()) ? '' : '${until.month}/${until.day} '}${_clock(until)} 恢复',
+                                'Available ${_clock(until)}',
+                              ),
+                              style: MobileTheme.metaStyleOf(
+                                context,
+                                color: colors.error,
                               ),
                             ),
-                            if (account['plan'] case final String plan)
-                              Padding(
-                                padding: const EdgeInsets.only(left: 6),
-                                child: Text(plan, style: meta),
+                          if (splitThird &&
+                              widget.provider.toLowerCase().contains('antigravity'))
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text('Gemini', style: meta),
+                            ),
+                          for (final window in (splitThird ? mainWins : accWindows))
+                            _windowRow(context, window, ink, meta),
+                          if (account['error'] case final String error)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                error,
+                                style: MobileTheme.metaStyleOf(
+                                  context,
+                                  color: colors.error,
+                                ),
                               ),
-                            if (account['current'] == true)
-                              Padding(
-                                padding: const EdgeInsets.only(left: 6),
-                                child: Text(
-                                  tr('当前对话', 'Current conversation'),
-                                  style: MobileTheme.metaStyleOf(
-                                    context,
-                                    color: colors.primary,
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (splitThird)
+                      Container(
+                        margin: const EdgeInsets.only(top: 10),
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainer,
+                          borderRadius: BorderRadius.circular(MobileSizes.radius),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              widget.provider.toLowerCase().contains('antigravity')
+                                  ? 'Claude and GPT'
+                                  : widget.provider.toLowerCase().contains('workbuddy')
+                                  ? tr('其他积分', 'Other credits')
+                                  : tr('第三方模型', 'Third-party models'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            for (final window in thirdWins)
+                              _windowRow(context, window, ink, meta),
+                          ],
+                        ),
+                      ),
+                    if (accounts.length > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            for (var i = 0; i < accounts.length; i++)
+                              GestureDetector(
+                                onTap: () => switchPage(i),
+                                behavior: HitTestBehavior.opaque,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 4,
+                                  ),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 160),
+                                    width: i == safePage ? 14 : 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: i == safePage
+                                          ? colors.primary
+                                          : colors.outlineVariant,
+                                      borderRadius: BorderRadius.circular(3),
+                                    ),
                                   ),
                                 ),
                               ),
                           ],
                         ),
-                        if (account['enabled'] == false)
-                          Text(tr('已停用', 'Disabled'), style: meta),
-                        if (_time(account['limitedUntil']) case final until?
-                            when until.isAfter(DateTime.now()))
-                          Text(
-                            tr(
-                              '${DateUtils.isSameDay(until, DateTime.now()) ? '' : '${until.month}/${until.day} '}${_clock(until)} 恢复',
-                              'Available ${_clock(until)}',
-                            ),
-                            style: MobileTheme.metaStyleOf(
-                              context,
-                              color: colors.error,
-                            ),
-                          ),
-                        for (final window
-                            in (account['windows'] as List? ?? [])
-                                .whereType<Map>()) ...[
-                          const SizedBox(height: 6),
-                          Builder(
-                            builder: (context) {
-                              final left =
-                                  ((window['leftPercent'] as num?)
-                                              ?.toDouble() ??
-                                          0)
-                                      .clamp(0, 100);
-                              final color = left <= 10
-                                  ? colors.error
-                                  : left <= 30
-                                  ? MobileTheme.statusColorsOf(context).warning
-                                  : MobileTheme.statusColorsOf(context).success;
-                              return Row(
-                                children: [
-                                  SizedBox(
-                                    width: 48,
-                                    child: Text(
-                                      window['minutes'] == 300
-                                          ? tr('5 小时', '5 hours')
-                                          : tr('每周', 'Weekly'),
-                                      style: ink,
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(2),
-                                      child: LinearProgressIndicator(
-                                        minHeight: 4,
-                                        value: left / 100,
-                                        color: color,
-                                        backgroundColor:
-                                            colors.surfaceContainerHighest,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minWidth: 56,
-                                    ),
-                                    child: Text(
-                                      tr(
-                                        '剩余 ${left.round()}%',
-                                        '${left.round()}% left',
-                                      ),
-                                      textAlign: TextAlign.end,
-                                      style: MobileTheme.metaStyleOf(
-                                        context,
-                                        color: color,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                          if (_time(window['resetsAt']) case final reset?)
-                            Padding(
-                              padding: const EdgeInsets.only(left: 48),
-                              child: Text(_reset(reset), style: meta),
-                            ),
-                        ],
-                        if (account['error'] case final String error)
-                          Text(
-                            error,
-                            style: MobileTheme.metaStyleOf(
-                              context,
-                              color: colors.error,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-                if (updated != null)
-                  Text(
-                    tr(
-                      widget.controller.busy
-                          ? '正在刷新…'
-                          : widget.controller.failed
-                          ? '刷新失败，显示的是 ${_clock(updated)} 的数据'
-                          : '上次更新 ${DateUtils.isSameDay(updated, DateTime.now()) ? '' : '${updated.month}/${updated.day} '}${_clock(updated)}',
-                      widget.controller.busy
-                          ? 'Refreshing…'
-                          : 'Last updated ${_clock(updated)}',
-                    ),
-                    style: meta,
-                  ),
-              ],
-            ),
+                      ),
+                  ],
+                ),
+              );
+            },
           ),
+          if (updated != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, left: 4),
+              child: Text(
+                tr(
+                  widget.controller.busy
+                      ? '正在刷新…'
+                      : widget.controller.failed
+                      ? '刷新失败，显示的是 ${_clock(updated)} 的数据'
+                      : '上次更新 ${DateUtils.isSameDay(updated, DateTime.now()) ? '' : '${updated.month}/${updated.day} '}${_clock(updated)}',
+                  widget.controller.busy
+                      ? 'Refreshing…'
+                      : 'Last updated ${_clock(updated)}',
+                ),
+                style: meta,
+              ),
+            ),
+        ],
       ],
     );
   }

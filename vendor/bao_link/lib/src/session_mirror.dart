@@ -6,8 +6,8 @@ import 'protocol.dart';
 /// against what it sent before:
 ///
 /// - `"partial": true`: of `live`, `interaction`, `choices`, `changes`,
-///   `tasks`, `earlier`, `goal`, `context`, only those that changed are
-///   there (null: gone);
+///   `tasks`, `earlier`, `goal`, `context`, `quota`, only those that
+///   changed are there (null: gone);
 /// - `"append": {"index", "path", "text"}`: the item at `index` (the one
 ///   before `start`) is as before but for `text` added at the end of the
 ///   string at `path` in it (keys and list indices); the items from `start`
@@ -75,10 +75,13 @@ class LinkSessionSlimmer {
   }
 }
 
-/// A short digest of [json], the same on either end for the same raw
-/// session item: two independent 32-bit hashes of its JSON text, in hex.
+/// A short digest of [json] (an item of a session), the same on either
+/// end for the same JSON: for the phone to tell the desktop what it still
+/// has ([LinkMethods.open]'s `have`). Two 32-bit hashes of its text, in
+/// hex.
 String linkDigest(Object? json) {
   final text = jsonEncode(json);
+  // FNV-1a, and the other as djb2's xor kind: apart, not one of the other.
   var a = 0x811c9dc5;
   var b = 5381;
   for (var i = 0; i < text.length; i++) {
@@ -90,22 +93,31 @@ String linkDigest(Object? json) {
       b.toRadixString(16).padLeft(8, '0');
 }
 
-/// 32-bit multiplication without exceeding the web's exact integer range.
+/// [a] × [b] in 32 bits, without going past 2^53 on the way (the web's
+/// numbers).
 int _times(int a, int b) {
   final low = (a & 0xffff) * b;
   final high = ((a >>> 16) * b) & 0xffff;
   return (low + (high << 16)) & 0xffffffff;
 }
 
-/// The phone's copy of each session, kept for one desktop across connections.
-/// Chat items remain the raw JSON objects, not decoded presentation models.
+/// The phone's copy of each session it follows, as the desktop told it, to
+/// make whole updates of slim ones (see [LinkSessionWire]). Kept for a
+/// desktop across its connections: a session opened again on another
+/// brings only what changed meanwhile ([have]).
 class LinkSessionMirror {
   final Map<String, _Mirrored> _sessions = {};
+
+  /// What was had of sessions no longer followed (closed, or kept by the
+  /// app from before: [keep]), the latest last: for [have].
   final Map<String, List<Object?>> _kept = {};
   static const _keptMost = 32;
+
+  /// What [have] offered of each session being opened, for its answer.
   final Map<String, List<Object?>> _offered = {};
 
-  /// The app's raw items from before, unless the session is followed already.
+  /// [items] had of [session] from before (the app's copy, kept between
+  /// runs), unless followed: offered when it is opened ([have]).
   void keep(String session, List<Object?> items) {
     if (_sessions.containsKey(session) || items.isEmpty) return;
     _keepAside(session, items);
@@ -114,13 +126,15 @@ class LinkSessionMirror {
   void _keepAside(String session, List<Object?> items) {
     _kept
       ..remove(session)
-      ..[session] = [...items];
+      ..[session] = items;
     while (_kept.length > _keptMost) {
       _kept.remove(_kept.keys.first);
     }
   }
 
-  /// What was offered for this particular open, before any later updates.
+  /// The digests ([linkDigest]) of what is had of [session], its first
+  /// item to its last, as it is opened ([LinkMethods.open]'s `have`);
+  /// null when nothing is.
   List<String>? have(String session) {
     final items = _sessions[session]?.items ?? _kept[session];
     if (items == null || items.isEmpty) {
@@ -131,17 +145,13 @@ class LinkSessionMirror {
     return [for (final item in offered) linkDigest(item)];
   }
 
-  /// Those closed since they were last opened: in-flight updates are stale.
+  /// Those closed since they were last opened: what still comes of them
+  /// was sent before the desktop heard, and is let go.
   final Set<String> _closed = {};
 
-  /// Discard an unusable baseline so the next open requests a full snapshot.
-  void _forget(String session) {
-    _sessions.remove(session);
-    _kept.remove(session);
-    _offered.remove(session);
-  }
-
-  /// An open answer with its offered prefix restored; null on a mismatch.
+  /// The update an `open` answered with, made whole: the items offered
+  /// ([have]) that it leaves out before its own. Null when it does not fit
+  /// them: the session should be opened again (nothing offered then).
   Map<String, Object?>? opened(Map<String, Object?> update) {
     final session = update['session'];
     if (session is! String) return null;
@@ -149,16 +159,20 @@ class LinkSessionMirror {
     final offered = _offered.remove(session) ?? const [];
     final start = update['start'];
     final count = update['count'];
-    final items = update['items'];
-    if (start is! int || count is! int || items is! List ||
-        start < 0 || start > offered.length ||
-        count != start + items.length ||
-        update['partial'] == true || update['append'] != null) {
-      _forget(session);
+    final items = [...?(update['items'] as List?)];
+    if (start is! int || start < 0 || start > offered.length) {
+      _sessions.remove(session);
+      _kept.remove(session);
       return null;
     }
     final all = [...offered.take(start), ...items];
+    if (count is int && count != all.length) {
+      _sessions.remove(session);
+      _kept.remove(session);
+      return null;
+    }
     _kept.remove(session);
+    // Its own copy: the update's goes to the app as it is.
     _sessions[session] = _Mirrored(
       [...all],
       {for (final key in LinkSessionWire.rest) key: update[key]},
@@ -176,7 +190,6 @@ class LinkSessionMirror {
     if (_sessions.remove(session) case final mirrored?) {
       _keepAside(session, mirrored.items);
     }
-    _offered.remove(session);
     _closed.add(session);
   }
 
@@ -190,14 +203,6 @@ class LinkSessionMirror {
   /// copy kept (some update was missed): the session should be opened
   /// again.
   Map<String, Object?>? apply(Map<String, Object?> update) {
-    final whole = _apply(update);
-    if (whole == null && update['session'] is String) {
-      _forget(update['session']! as String);
-    }
-    return whole;
-  }
-
-  Map<String, Object?>? _apply(Map<String, Object?> update) {
     final session = update['session'];
     if (session is! String) return null;
     final partial = update['partial'] == true;

@@ -19,6 +19,7 @@ on:
       - 'vendor/bao_editor/**'
       - 'vendor/bao_iroh/**'
       - 'vendor/bao_link/**'
+      - 'vendor/bao_proto/**'
   workflow_dispatch:
     inputs:
       flutter_version:

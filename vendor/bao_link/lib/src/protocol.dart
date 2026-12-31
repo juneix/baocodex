@@ -1,4 +1,5 @@
 import 'bots.dart';
+import 'groups.dart';
 
 /// What a phone asks a desktop ([LinkPeer.call]).
 abstract final class LinkMethods {
@@ -20,23 +21,22 @@ abstract final class LinkMethods {
   static const unpair = 'unpair';
 
   /// `{}`: minimal liveness probe answered with `{"ok": true, "ts": <epochMs>}`.
+  /// Intended for fast foreground resume checks instead of requesting full [state].
   static const ping = 'ping';
 
   /// `{}`: the [LinkState] now; [LinkEvents.state] follows each change.
   static const state = 'state';
 
-  /// `{"provider"?, "session"?, "refresh"?}` -> `{"providers": [...]}`:
-  /// 个人扩展，只返回账号的公开额度快照，不包含凭据。
-  /// 每个账号包括 id/displayName/enabled/current/plan/limitedUntil/error/at，
-  /// windows 包括 minutes/leftPercent/resetsAt；时间为 epoch 毫秒。
-  /// 强制刷新最多等待 20 秒；官方桌面未实现时返回 unknown/unsupported。
-  static const quota = 'quota';
-
-  /// `{"session", "window"?}`: follows the session, [LinkEvents.session]
-  /// bringing all of it at once, then what changes. With `window` (an
-  /// int N), only the last N items at first, and more as it asks
-  /// ([earlier]); `start` and `count` of every update are then counted
-  /// from the first item the phone has, not the session's first.
+  /// `{"session", "window"?, "have"?}`: follows the session,
+  /// [LinkEvents.session] bringing all of it at once, then what changes.
+  /// With `window` (an int N), only the last N items at first, and more as
+  /// it asks ([earlier]); `start` and `count` of every update are then
+  /// counted from the first item the phone has, not the session's first.
+  /// With `have` (the [linkDigest]s of the items the phone still has of
+  /// it, from a connection before), its first update starts where the
+  /// phone's first item is, and leaves out those it has as they are: its
+  /// `start` is how many. [LinkPeer] sends it, and makes the update whole
+  /// again, by itself ([LinkSessionMirror]).
   static const open = 'open';
 
   /// `{"session", "count"?}` -> `{"items": [...], "earlier"}`: up to
@@ -124,6 +124,11 @@ abstract final class LinkMethods {
   /// `{"session", "kind", "option"}`: picks a model, a mode, a permission
   /// mode, an effort or a context size (see [LinkChoice]).
   static const choose = 'choose';
+
+  /// `{"session"}`: the quota of the session's model's accounts asked
+  /// again ([LinkSessionUpdate.quota]); answered once it came, the update
+  /// following.
+  static const quota = 'quota';
 
   /// `{"session", "title"}`.
   static const rename = 'rename';
@@ -217,9 +222,22 @@ abstract final class LinkMethods {
   /// [LinkLimits.download]; as a desktop before pieces answers either.
   static const download = 'download';
 
+  /// `{"project"?, "bot"?, "name", "data"}` (base64): a file of the
+  /// phone's (one the user picked there, one another app shared) put where
+  /// the project's agent, or the bot's, reads it without asking: on its
+  /// host, apart from the project. Answered with `{"path"}`, full, for a
+  /// message to name (`@path`, in its mentions); with `{"tooLarge": true}`
+  /// past [LinkLimits.upload]. For a desktop before [uploadPieces].
+  static const upload = 'upload';
+
+  /// `{"project"?, "bot"?, "name", "size"}`, the bytes after it on the
+  /// stream ([LinkPeer.callWithPieces]): [upload], of any size. `unknown`
+  /// from a desktop before it.
+  static const uploadPieces = 'uploadPieces';
+
   /// `{"bot"?, "name", "avatar"?, "avatarImage"?, "identity", "abilities",
-  /// "proactive", "chatOnly"?}` (as [LinkBot]'s JSON; `chatOnly` not said,
-  /// as it was): the bot changed, or a new one (no
+  /// "proactive", "chatOnly"?, "writesFirst"?}` (as [LinkBot]'s JSON;
+  /// `chatOnly`, `writesFirst` not said, as they were): the bot changed, or a new one (no
   /// `bot`): `{"bot": LinkBot}`. `avatarImage`, `{"data" (base64), "type"}`
   /// (at most [LinkLimits.avatar]), is a new picture for it; else `avatar`
   /// is an emoji, or the picture it has, kept.
@@ -258,21 +276,98 @@ abstract final class LinkMethods {
   /// none). Sent when it changes, and on connecting.
   static const setMe = 'setMe';
 
-  /// `{"project"?, "bot"?, "name", "data"}` (base64): a file of the
-  /// phone's (one the user picked there, one another app shared) put where
-  /// the project's agent, or the bot's, reads it without asking: on its
-  /// host, apart from the project. Answered with `{"path"}`, full, for a
-  /// message to name (`@path`, in its mentions); with `{"tooLarge": true}`
-  /// past [LinkLimits.upload]. For a desktop before [uploadPieces].
-  static const upload = 'upload';
+  /// `{"token"?, "sandbox"?, "needsInput"?, "done"?, "bots"?, "notices"?}`:
+  /// what the desktop pushes the phone (through APNs) while it is [away]:
+  /// its token (hex; none stops them), `sandbox` for a development build,
+  /// and in its own words what it says of an agent asking (`needsInput`)
+  /// or done (`done`), `{device}` the desktop's name in them; `bots` to be
+  /// told of what bots write, and of their `notices` (by kind, `{title}`
+  /// the agent's). A kind with no words is not pushed. Sent on connecting,
+  /// and when it changes; kept by the desktop. `unknown` from one before.
+  static const push = 'push';
 
-  /// `{"project"?, "bot"?, "name", "size"}`, the bytes after it on the
-  /// stream ([LinkPeer.callWithPieces]): [upload], of any size. `unknown`
+  /// `{"away": bool}`: the phone's app in the background (or in front
+  /// again): the desktop pushes it ([push]) what it would have told of
+  /// itself. A phone not connected is away too.
+  static const away = 'away';
+
+  /// `{"group"?, "name", "members", "passes"?, "rules"?, "gap"?}`: the
+  /// group chat changed, or a new one (no `group`), of the bots [members]
+  /// names (their ids) and the user; `passes`, how many times its
+  /// conversation may be passed on ([LinkGroup.passes]), `rules` its
+  /// rules, `gap` the seconds between its bots' answers ([LinkGroup.gap])
+  /// (each none, as it was): `{"group": LinkGroup}`.
+  /// `unknown` from a desktop before groups.
+  static const saveGroup = 'saveGroup';
+
+  /// `{"group"}`: the group deleted, its messages with it.
+  static const deleteGroup = 'deleteGroup';
+
+  /// `{"group", "count"?}`: its last `count` messages (50 if not said),
+  /// `{"messages": [LinkGroupMessage], "more"}` (`more`: there are
+  /// earlier ones); and those that come after, as they come
+  /// ([LinkEvents.group]), till [closeGroup]. Read by the user.
+  static const openGroup = 'openGroup';
+
+  /// `{"group", "before", "count"?}`: its `count` messages (50 if not
+  /// said) before the `before`th: `{"messages", "more"}`.
+  static const earlierGroup = 'earlierGroup';
+
+  /// `{"group"}`: its messages no longer sent as they come.
+  static const closeGroup = 'closeGroup';
+
+  /// `{"group", "text", "images"?, "id"?, "ref"?}` (`images` as [send]'s;
+  /// `ref`, the number of the message it quotes): the user's message to
+  /// the group: `{"seq"}`. Sent again with the same `id`, taken once.
+  static const sendGroup = 'sendGroup';
+
+  /// `{"group", "image"}`: a picture of one of its messages
+  /// ([LinkGroupMessage.images]): `{"type", "data"}`.
+  static const groupImage = 'groupImage';
+
+  /// Long-lived duplex binary channel ([LinkPeer.openChannel]) for real-time
+  /// remote screen video frames and input control. `unknown` from a desktop
+  /// before remote screen support.
+  static const screenStream = 'screenStream';
+
+  /// `{}`: remote screen capability, OS permission state, and available
+  /// displays. `unknown` from a desktop before remote screen support.
+  static const screenStatus = 'screenStatus';
+
+  /// `{}`: reads the desktop's clipboard text (`{"text"}`) on demand during a
+  /// remote screen session. `unknown` from a desktop before it.
+  static const screenClipboardRead = 'screenClipboardRead';
+
+  /// `{"text", "paste"?}`: writes `text` to the desktop's clipboard (and
+  /// optionally pastes it when `paste` is true). `unknown` from a desktop
+  /// before it.
+  static const screenClipboardWrite = 'screenClipboardWrite';
+
+  /// `{"displayId"?}`: lists supported OS display resolution modes
+  /// (`{"displayId", "modes": [{"width", "height", "scale", "refreshHz", "current"}]}`)
+  /// for the given (or active) desktop monitor. `unknown` from a desktop before it.
+  static const screenListModes = 'screenListModes';
+
+  /// `{"displayId"?, "width", "height"}`: switches the given (or active)
+  /// desktop monitor to a supported OS resolution (`{"ok", "width"?, "height"?}`).
+  /// Physical monitors are restored when the remote session ends. `unknown`
   /// from a desktop before it.
-  static const uploadPieces = 'uploadPieces';
+  static const screenSetResolution = 'screenSetResolution';
 
-  /// Those whose answers can be large: each goes on a stream of its own
-  /// (see [LinkPeer]), holding up nothing else.
+  /// `{"text", "session"?, "project"?, "id"?}` -> `{"text"}`: polishes [text]
+  /// into a clearer, more specific prompt using the desktop's auxiliary model
+  /// (with the session's last reply, model, and working directory when
+  /// `session` or `project` is given). `id` lets [cancelPolishPrompt] stop an
+  /// in-flight request. `unknown` from a desktop before it.
+  static const polishPrompt = 'polishPrompt';
+
+  /// `{"id"}`: cancels an in-flight [polishPrompt] request for `id`.
+  static const cancelPolishPrompt = 'cancelPolishPrompt';
+
+  /// Those whose answers, or requests, can be large: each goes on a stream
+  /// of its own (see [LinkPeer]), holding up nothing else. A picture sent
+  /// (the user's, a bot's) is up to a megabyte: on the control stream, an
+  /// agent opened after it waited seconds over a relay.
   static const bulk = {
     read,
     image,
@@ -284,6 +379,7 @@ abstract final class LinkMethods {
     folder,
     botAvatar,
     extensions,
+    groupImage,
     setMe,
     saveBot,
     polishPrompt,
@@ -446,11 +542,18 @@ abstract final class LinkEvents {
   /// A [LinkSessionUpdate] of a session followed.
   static const session = 'session';
 
-  /// `{"session", "seq"}`: 手机端确认已收到该 `seq` 的会话更新，供电脑端限流合并。
+  /// `{"session", "seq"}`: phone -> desktop acknowledgement that a
+  /// [session] update carrying `seq` arrived, so the desktop caps in-flight
+  /// updates and coalesces changes instead of queueing stale frames over a
+  /// slow link.
   static const ack = 'ack';
 
   /// The desktop unpaired the phone; the connection ends.
   static const unpaired = 'unpaired';
+
+  /// `{"group", "messages": [LinkGroupMessage]}`: a group's messages that
+  /// came, of a group opened ([LinkMethods.openGroup]).
+  static const group = 'group';
 
   /// A [LinkOutput]: what a task watched ([LinkMethods.watchOutput]) wrote.
   static const output = 'output';
@@ -692,6 +795,12 @@ class SessionSummary {
 
   final String id;
 
+  /// What the agents call it, when it is not [id]: a conversation the
+  /// phone was told of before it had a session of its own goes by an id
+  /// given for the run, while the tools (and the bots' cards, which name
+  /// one by the id those give) go by its session's once it has one.
+  final String? alias;
+
   /// Its project's [ProjectInfo.id].
   final String project;
   final String title;
@@ -702,7 +811,6 @@ class SessionSummary {
   final String? model;
   final String? mode;
   final String? permission;
-  final String? alias;
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -719,6 +827,88 @@ class SessionSummary {
   };
 }
 
+/// Whether this desktop exposes remote screen preview and control, and where
+/// its OS permissions and viewing state stand.
+class LinkScreenCapability {
+  const LinkScreenCapability({
+    this.enabled = false,
+    this.canControl = false,
+    this.permissionScreen = true,
+    this.permissionInput = true,
+    this.viewing = false,
+  });
+
+  factory LinkScreenCapability.fromJson(Map<String, Object?> json) =>
+      LinkScreenCapability(
+        enabled: json['enabled'] == true,
+        canControl: json['canControl'] == true,
+        permissionScreen: json['permissionScreen'] != false,
+        permissionInput: json['permissionInput'] != false,
+        viewing: json['viewing'] == true,
+      );
+
+  /// Paired devices are allowed to view this desktop's screen.
+  final bool enabled;
+
+  /// Paired devices are allowed to inject mouse and keyboard input.
+  final bool canControl;
+
+  /// The OS has granted screen capture permission (e.g. macOS Screen Recording).
+  final bool permissionScreen;
+
+  /// The OS has granted input injection permission (e.g. macOS Accessibility).
+  final bool permissionInput;
+
+  /// A paired device is currently viewing or controlling this screen.
+  final bool viewing;
+
+  LinkScreenCapability copyWith({
+    bool? enabled,
+    bool? canControl,
+    bool? permissionScreen,
+    bool? permissionInput,
+    bool? viewing,
+  }) => LinkScreenCapability(
+    enabled: enabled ?? this.enabled,
+    canControl: canControl ?? this.canControl,
+    permissionScreen: permissionScreen ?? this.permissionScreen,
+    permissionInput: permissionInput ?? this.permissionInput,
+    viewing: viewing ?? this.viewing,
+  );
+
+  Map<String, Object?> toJson() => {
+    'enabled': enabled,
+    'canControl': canControl,
+    'permissionScreen': permissionScreen,
+    'permissionInput': permissionInput,
+    'viewing': viewing,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is LinkScreenCapability &&
+      other.enabled == enabled &&
+      other.canControl == canControl &&
+      other.permissionScreen == permissionScreen &&
+      other.permissionInput == permissionInput &&
+      other.viewing == viewing;
+
+  @override
+  int get hashCode => Object.hash(
+    enabled,
+    canControl,
+    permissionScreen,
+    permissionInput,
+    viewing,
+  );
+
+  @override
+  String toString() =>
+      'LinkScreenCapability(enabled: $enabled, canControl: $canControl, '
+      'permissionScreen: $permissionScreen, permissionInput: $permissionInput, '
+      'viewing: $viewing)';
+}
+
 /// The desktop's projects and agents.
 class LinkState {
   const LinkState({
@@ -726,6 +916,8 @@ class LinkState {
     this.projects = const [],
     this.sessions = const [],
     this.bots = const [],
+    this.groups = const [],
+    this.screen,
   });
 
   factory LinkState.fromJson(Map<String, Object?> json) => LinkState(
@@ -742,6 +934,16 @@ class LinkState {
       for (final bot in (json['bots'] as List?) ?? const [])
         LinkBot.fromJson(_map(bot)),
     ],
+    groups: [
+      for (final group in (json['groups'] as List?) ?? const [])
+        LinkGroup.fromJson(_map(group)),
+    ],
+    screen: switch (json['screen']) {
+      final Map<String, Object?> screen => LinkScreenCapability.fromJson(
+        screen,
+      ),
+      _ => null,
+    },
   );
 
   final DeviceInfo device;
@@ -752,11 +954,21 @@ class LinkState {
   /// [sessions].
   final List<LinkBot> bots;
 
+  /// The group chats of the user and their [bots].
+  final List<LinkGroup> groups;
+
+  /// Remote screen viewing and control capability; null from a desktop before
+  /// remote screen support.
+  final LinkScreenCapability? screen;
+
   Map<String, Object?> toJson() => {
     'device': device.toJson(),
     'projects': [for (final project in projects) project.toJson()],
     'sessions': [for (final session in sessions) session.toJson()],
     if (bots.isNotEmpty) 'bots': [for (final bot in bots) bot.toJson()],
+    if (groups.isNotEmpty)
+      'groups': [for (final group in groups) group.toJson()],
+    if (screen case final screen?) 'screen': screen.toJson(),
   };
 }
 
@@ -931,13 +1143,16 @@ class LinkSessionUpdate {
   /// How much quota is left, on a model of ChatGPT accounts: `{"provider",
   /// "back"?, "accounts": [{"name", "plan"?, "current"?, "off"?, "until"?,
   /// "error"?, "at"?, "windows": [{"minutes"?, "left", "resets"?}]}]}`.
-  /// Percentages are 0–100; times, epoch milliseconds. `off` is whether it is
-  /// turned off; an account with a quota is one of `windows` available
+  /// `back` is when the first of them can be used again, when none can
   /// now; an account's `until`, when it can; `at`, when its quota was
-  /// checked.
+  /// learned; `left`, a percentage. Times in milliseconds since the epoch.
   final Map<String, Object?>? quota;
 
-  /// 桌面端排队中的提示词列表：每项 `{"id", "item", "held"?: true}`。
+  /// The messages waiting in the desktop's queue for this session: each
+  /// `{"id", "item", "held"?: true}` (`item` a `UserMessageItem` encoded by
+  /// `chat_codec.dart`; `'held': true` when paused from auto-sending),
+  /// the next first. Present (empty when none wait) when the desktop and this
+  /// session's kernel support server-side queueing; null when they do not.
   final List<Map<String, Object?>>? queued;
 
   Map<String, Object?> toJson() => {

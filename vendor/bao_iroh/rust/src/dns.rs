@@ -87,3 +87,32 @@ impl Resolver for System {
         Box::new(Self::new())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_system_answers_by_family() {
+        let dns = system();
+        let v4: Vec<_> = dns
+            .lookup_ipv4("localhost", TIMEOUT)
+            .await
+            .unwrap()
+            .collect();
+        assert!(
+            v4.iter().all(|ip| ip.is_ipv4() && ip.is_loopback()),
+            "{v4:?}"
+        );
+        let v6: Vec<_> = dns
+            .lookup_ipv6("localhost", TIMEOUT)
+            .await
+            .unwrap()
+            .collect();
+        assert!(
+            v6.iter().all(|ip| ip.is_ipv6() && ip.is_loopback()),
+            "{v6:?}"
+        );
+        assert!(!v4.is_empty() || !v6.is_empty());
+    }
+}

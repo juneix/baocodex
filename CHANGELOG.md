@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.3
+
+- Upgrade daily connections to Protocol v3.
+- Refine multi-provider quota display and paging.
+- Add Swarm panel and swipe-to-quote.
+- Unify button sizing and haptic feedback.
+- Refine reconnect view and file viewer menu.
+
 ## 1.2.2
 
 - Refines theme color palettes.

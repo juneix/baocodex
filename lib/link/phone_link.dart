@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'link_store.dart';
 import 'desktop_address.dart';
+import 'v3_link_peer.dart';
 import '../state/app_state.dart';
 
 export 'link_store.dart';
@@ -202,7 +203,7 @@ class PairingAttempt {
       name = desktop.name;
 
   final PhoneLink _owner;
-  final LinkPeer _peer;
+  final PhonePeer _peer;
   final KeptDesktop _dialed;
   final KeptDesktop _desktop;
   final bool _needsConfirmation;
@@ -231,7 +232,7 @@ class PhoneLink extends ChangeNotifier {
   static Future<LinkNode> _bindNode(
     LinkIdentity identity,
     List<String> relays,
-  ) => IrohLinkNode.bind(identity: identity, relays: relays);
+  ) => IrohLinkNode.bindDual(identity: identity, relays: relays);
 
   final LinkStore _store;
   final PhoneLinkNodeFactory _nodeFactory;
@@ -241,13 +242,13 @@ class PhoneLink extends ChangeNotifier {
   Future<void> _nodeQueue = Future.value();
   final _inflight = <KeptDesktop>[];
   final _desktops = <String, KeptDesktop>{};
-  final _peers = <String, LinkPeer>{};
-  final _replies = <LinkPeer, int>{};
-  final _verifying = <LinkPeer, Future<void>>{};
+  final _peers = <String, PhonePeer>{};
+  final _replies = <PhonePeer, int>{};
+  final _verifying = <PhonePeer, Future<void>>{};
   int _requestSerial = 0;
   final _paths = <String, LinkPath>{};
   final _pathSubscriptions = <String, StreamSubscription<LinkPath>>{};
-  final _opening = <LinkPeer>{};
+  final _opening = <PhonePeer>{};
   final _mirrors = <String, LinkSessionMirror>{};
   final _states = <String, Map<String, Object?>>{};
   final _attempts = <PairingAttempt>{};
@@ -314,7 +315,7 @@ class PhoneLink extends ChangeNotifier {
 
   Future<void> _verify(
     String id,
-    LinkPeer peer,
+    PhonePeer peer,
     Duration timeout,
     Duration quietFor,
   ) async {
@@ -528,7 +529,7 @@ class PhoneLink extends ChangeNotifier {
 
   void networkChanged() => _node?.networkChanged();
 
-  Future<LinkPeer> _open(LinkAddress address) async {
+  Future<PhonePeer> _open(LinkAddress address, {bool pairing = false}) async {
     final node = await _getNode();
     _checkAlive();
     final addresses = await resolveDesktopAddresses(
@@ -537,21 +538,34 @@ class PhoneLink extends ChangeNotifier {
       allowEmpty: address.relays.isNotEmpty,
     );
     _checkAlive();
-    final connection = await node.connect(
-      LinkAddress(address.id, relays: address.relays, addrs: addresses),
+    final target = LinkAddress(
+      address.id,
+      relays: address.relays,
+      addrs: addresses,
     );
-    if (_disposed || connection.remote != address.id) {
-      connection.close();
-      _checkAlive();
-      throw const LinkClosedException('设备公钥与配对记录不匹配');
-    }
-    final LinkPeer peer;
-    try {
-      final mirror = _mirrors.putIfAbsent(address.id, LinkSessionMirror.new);
-      peer = await LinkPeer.connect(connection, mirror: mirror);
-    } catch (_) {
-      connection.close();
-      rethrow;
+    final PhonePeer peer;
+    if (node is IrohLinkNode && !pairing) {
+      final connection = await node.connectV3(target);
+      if (_disposed || connection.remote != address.id) {
+        connection.close();
+        _checkAlive();
+        throw const LinkClosedException('设备公钥与配对记录不匹配');
+      }
+      peer = V3PhonePeer.connect(connection);
+    } else {
+      final connection = await node.connect(target);
+      if (_disposed || connection.remote != address.id) {
+        connection.close();
+        _checkAlive();
+        throw const LinkClosedException('设备公钥与配对记录不匹配');
+      }
+      try {
+        final mirror = _mirrors.putIfAbsent(address.id, LinkSessionMirror.new);
+        peer = V2PhonePeer(await LinkPeer.connect(connection, mirror: mirror));
+      } catch (_) {
+        connection.close();
+        rethrow;
+      }
     }
     if (_disposed) {
       await peer.close();
@@ -669,10 +683,10 @@ class PhoneLink extends ChangeNotifier {
   }
 
   /// 候选配对在拨号前就计入端点策略，避免先按默认中继绑定再改。
-  Future<LinkPeer> _dial(KeptDesktop dialed) async {
+  Future<PhonePeer> _dial(KeptDesktop dialed) async {
     _inflight.add(dialed);
     try {
-      return await _open(dialed.address);
+      return await _open(dialed.address, pairing: true);
     } catch (_) {
       _inflight.remove(dialed);
       _syncNode();
@@ -858,7 +872,7 @@ class PhoneLink extends ChangeNotifier {
 
   Future<Object?> _runOnPeer(
     String desktopId,
-    Future<Object?> Function(LinkPeer peer) action,
+    Future<Object?> Function(PhonePeer peer) action,
   ) async {
     _checkAlive();
     final peer = _peers[desktopId];
@@ -875,7 +889,7 @@ class PhoneLink extends ChangeNotifier {
     }
   }
 
-  void _replied(String id, LinkPeer peer, int request) {
+  void _replied(String id, PhonePeer peer, int request) {
     if (!_disposed && _peers[id] == peer && request > (_replies[peer] ?? 0)) {
       _replies[peer] = request;
     }
@@ -947,7 +961,7 @@ class PhoneLink extends ChangeNotifier {
       await old.close();
     }
     _changed();
-    LinkPeer? peer;
+    PhonePeer? peer;
     _dialing.add(desktopId);
     try {
       final desktop = _desktops[desktopId]!;
@@ -1003,7 +1017,7 @@ class PhoneLink extends ChangeNotifier {
     }
   }
 
-  void _attach(String id, LinkPeer peer) {
+  void _attach(String id, PhonePeer peer) {
     _opening.remove(peer);
     final old = _peers[id];
     _peers[id] = peer;
@@ -1048,7 +1062,7 @@ class PhoneLink extends ChangeNotifier {
     return _states[desktopId]!;
   }
 
-  void _trackPath(String id, LinkPeer peer) {
+  void _trackPath(String id, PhonePeer peer) {
     _dropPath(id);
     void set(LinkPath path) {
       if (_disposed || _peers[id] != peer) return;
@@ -1058,11 +1072,11 @@ class PhoneLink extends ChangeNotifier {
     }
 
     try {
-      _pathSubscriptions[id] = peer.connection.paths.listen(
+      _pathSubscriptions[id] = peer.pathUpdates.listen(
         set,
         onError: (Object _) {},
       );
-      unawaited(peer.connection.path().then(set, onError: (Object _) {}));
+      unawaited(peer.readPath().then(set, onError: (Object _) {}));
     } on Object {
       /* A connection without path reporting just shows no path. */
     }
@@ -1074,7 +1088,7 @@ class PhoneLink extends ChangeNotifier {
     if (subscription != null) unawaited(subscription.cancel());
   }
 
-  Future<void> _refreshState(String id, LinkPeer peer) async {
+  Future<void> _refreshState(String id, PhonePeer peer) async {
     final before = _states[id];
     final request = ++_requestSerial;
     final state = _map(await peer.call(LinkMethods.state));
@@ -1227,7 +1241,7 @@ class PhoneLink extends ChangeNotifier {
     for (final attempt in _attempts.toList()) {
       await cancelPairing(attempt);
     }
-    final peers = <LinkPeer>[];
+    final peers = <PhonePeer>[];
     for (final id in _desktops.keys.toList()) {
       _generations[id] = (_generations[id] ?? 0) + 1;
       _timers.remove(id)?.cancel();

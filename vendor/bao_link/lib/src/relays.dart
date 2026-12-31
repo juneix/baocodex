@@ -8,13 +8,15 @@
 /// cannot read it.
 const defaultLinkRelays = ['https://relay-hk1.baocode.dev'];
 
-/// 已下线的内置中继（NXDOMAIN）。只要列表中还存在可用中继，就过滤掉这些旧地址。
+/// Built-in relays that have been retired (NXDOMAIN). Filtered out of cached
+/// relay lists when at least one active relay remains, so endpoints do not
+/// stall 3 s on every bind/rebind probing dead hosts.
 const retiredLinkRelays = {
   'https://relay-us1.baocode.dev',
   'https://relay-jp1.baocode.dev',
 };
 
-/// 过滤 [retiredLinkRelays]（仅当至少保留一个其他中继时生效）。
+/// Drops [retiredLinkRelays] from [urls] when another relay is present.
 List<String> filterActiveRelays(Iterable<String> urls) {
   final normalized = <String>{
     for (final url in urls) parseRelayUrl(url) ?? url,
@@ -27,7 +29,8 @@ List<String> filterActiveRelays(Iterable<String> urls) {
 }
 
 /// [text] as a relay URL (`https://host[:port]`, a bare host taken as
-/// https), or null when it is not one.
+/// https; `ws://` and `wss://` are accepted and normalized to `http://` and
+/// `https://`), or null when it is not one.
 String? parseRelayUrl(String text) {
   var value = text.trim();
   if (value.isEmpty || value.contains(RegExp(r'\s'))) return null;
@@ -38,13 +41,18 @@ String? parseRelayUrl(String text) {
   } on FormatException {
     return null;
   }
-  if ((uri.scheme != 'https' && uri.scheme != 'http') || uri.host.isEmpty) {
+  final scheme = switch (uri.scheme.toLowerCase()) {
+    'https' || 'wss' => 'https',
+    'http' || 'ws' => 'http',
+    _ => null,
+  };
+  if (scheme == null || uri.host.isEmpty) {
     return null;
   }
   if (uri.path.isNotEmpty && uri.path != '/') return null;
   final port = uri.hasPort ? ':${uri.port}' : '';
   final host = uri.host.contains(':') ? '[${uri.host}]' : uri.host;
-  return '${uri.scheme}://$host$port';
+  return '$scheme://$host$port';
 }
 
 /// The relays to keep to: BaoCode's, and the user's own [custom] ones (a
