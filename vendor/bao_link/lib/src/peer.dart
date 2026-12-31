@@ -331,9 +331,9 @@ class LinkPeer {
     _control.messages.listen(
       _receive,
       onError: (Object _) => _end(),
-      onDone: _end,
+      onDone: () => _decodeQueue.whenComplete(_end),
     );
-    unawaited(connection.closed.then((_) => _end()));
+    unawaited(connection.closed.then((_) => _decodeQueue.whenComplete(_end)));
   }
 
   /// The dialler's end: opens the control stream. With [mirror], session
