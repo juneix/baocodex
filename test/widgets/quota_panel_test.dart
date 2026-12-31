@@ -145,8 +145,8 @@ void main() {
     expect(find.text('用户甲'), findsOneWidget);
     await tester.pump(const Duration(minutes: 1));
     expect(tester.takeException(), isNull);
-    expect(find.text('当前对话'), findsOneWidget);
-    expect(find.text('剩余 53%'), findsOneWidget);
+    expect(find.text('当前使用'), findsOneWidget);
+    expect(find.text('剩 53%'), findsOneWidget);
     expect(find.text('每周'), findsOneWidget);
     expect(find.textContaining('上次更新'), findsOneWidget);
     await tester.tap(find.byTooltip('刷新额度'));
@@ -169,7 +169,7 @@ void main() {
     expect(state.calls.last['refresh'], isTrue);
     await tester.tap(find.textContaining('5 小时剩'));
     await tester.pumpAndSettle();
-    expect(find.text('当前对话'), findsOneWidget);
+    expect(find.text('当前使用'), findsOneWidget);
     state.failure = StateError('离线');
     await tester.tap(find.byTooltip('刷新额度'));
     await tester.pumpAndSettle();
