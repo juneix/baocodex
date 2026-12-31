@@ -67,6 +67,7 @@ import 'todo_progress_bar.dart';
 import 'usage_sheet.dart';
 import 'subagent_page.dart';
 import '../user_message.dart';
+import '../widgets/brand_status_view.dart';
 import '../widgets/formats.dart';
 
 part 'chat_page_choices.dart';
@@ -1514,6 +1515,20 @@ class _ChatPageState extends State<ChatPage> {
                             },
                       child: LayoutBuilder(
                         builder: (context, constraints) {
+                          if (!_hasSession && widget.projectId == null && !_online) {
+                            final status = widget.state.linkStatus(widget.desktopId);
+                            final connecting = status == DesktopLinkStatus.connecting;
+                            return BrandStatusView(
+                              logoSize: 96,
+                              connecting: connecting,
+                              title: connecting
+                                  ? tr('正在连接电脑', 'Connecting to computer')
+                                  : tr('无法连接电脑', 'Cannot connect to computer'),
+                              subtitle: connecting ? tr('请稍候', 'Please wait') : null,
+                              retryLabel: tr('重试', 'Retry'),
+                              onRetry: () => widget.state.retryConnection(widget.desktopId),
+                            );
+                          }
                           final wide = constraints.maxWidth >= 760;
                           final inner = EdgeFadeMask(
                             top: true,

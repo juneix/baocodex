@@ -27,7 +27,6 @@ import '../widgets/liquid_glass.dart';
 import '../widgets/lucide_icon.dart';
 import '../widgets/mobile_widgets.dart';
 import '../widgets/model_icon.dart';
-import '../widgets/brand_status_view.dart';
 import '../widgets/bottom_sheet_panel.dart';
 import '../widgets/project_icon_view.dart';
 import '../widgets/formats.dart';
@@ -416,12 +415,6 @@ class _ChatsTabState extends State<ChatsTab> {
     openPage<void>(context, page);
   }
 
-  void _openFiles(ProjectRef? project) => _openDestination(
-    project != null && widget.state.isOnline(project.desktopId)
-        ? FilesPage(state: widget.state, project: project)
-        : FilesTab(state: widget.state),
-  );
-
   List<_SessionGroup> _sessionGroups(List<ConversationProject> projects) {
     final state = widget.state;
     if (_filters.grouping == ConversationGrouping.project) return const [];
@@ -734,11 +727,11 @@ class _ChatsTabState extends State<ChatsTab> {
             ],
           ),
         );
-    final mainPane = targetDesktop != null && targetProject != null
+    final mainPane = (targetDesktop ?? desktopId) != null
           ? ChatPage(
               key: ValueKey(key),
               state: state,
-              desktopId: targetDesktop,
+              desktopId: targetDesktop ?? desktopId!,
               projectId: targetProject,
               sessionId: current?.session,
               title: state.sessions
@@ -746,16 +739,18 @@ class _ChatsTabState extends State<ChatsTab> {
                           ref.session.id == current?.session)
                       .firstOrNull?.session.title ??
                   current?.title ?? state.tr('新对话', 'New conversation'),
-              projectUnavailable: project == null,
+              projectUnavailable: targetProject != null && project == null,
               onOpenNavigation: _openNavigation,
-              onNewConversation: () => _showNew(),
+              onNewConversation: targetProject == null ? null : () => _showNew(),
               onCloseConversation: current == null ? null : _back,
               onToggleFiles: wide && project != null
                   ? () => setState(() => _filesPanelOpen = !_filesPanelOpen)
                   : null,
               filesPanelOpen: _filesPanelOpen,
-              onSessionCreated: (session) =>
-                  _created(key, targetDesktop, targetProject, session),
+              onSessionCreated: targetProject == null
+                  ? null
+                  : (session) =>
+                      _created(key, targetDesktop!, targetProject, session),
               onSwitchProject: _new && project != null
                   ? (anchor) async {
                       final selected = await pickProject(
@@ -793,145 +788,18 @@ class _ChatsTabState extends State<ChatsTab> {
                     ),
                   ),
                 ),
-                title: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      state.tr('新对话', 'New conversation'),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: desktopId == null
-                                ? Theme.of(context).colorScheme.onSurfaceVariant
-                                : state.linkStatus(desktopId) ==
-                                      DesktopLinkStatus.connecting
-                                ? Theme.of(context).colorScheme.primary
-                                : Theme.of(context).colorScheme.error,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        Flexible(
-                          child: Text(
-                            desktopId == null
-                                ? state.tr('未连接电脑', 'No computer connected')
-                                : '${state.desktopName(desktopId)} · ${linkStatusLabel(state, state.linkStatus(desktopId))}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                title: Text(
+                  state.tr('新对话', 'New conversation'),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-                actions: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 16),
-                    child: Center(
-                      child: LiquidGlassSurface(
-                        child: SizedBox(
-                          height: MobileSizes.glassButton,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 2),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip: state.tr('新对话', 'New conversation'),
-                                  style: IconButton.styleFrom(
-                                    fixedSize: const Size(
-                                      42,
-                                      MobileSizes.glassButton,
-                                    ),
-                                    minimumSize: const Size(
-                                      42,
-                                      MobileSizes.glassButton,
-                                    ),
-                                    maximumSize: const Size(
-                                      42,
-                                      MobileSizes.glassButton,
-                                    ),
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    padding: EdgeInsets.zero,
-                                  ),
-                                  icon: const LucideIcon(
-                                    'message-circle-plus',
-                                    size: 20,
-                                  ),
-                                  onPressed: targetProject == null
-                                      ? null
-                                      : () => _showNew(),
-                                ),
-                                const SizedBox(width: 4),
-                                IconButton(
-                                  key: const ValueKey('chat-open-more'),
-                                  tooltip: state.tr('更多', 'More'),
-                                  style: IconButton.styleFrom(
-                                    fixedSize: const Size(
-                                      42,
-                                      MobileSizes.glassButton,
-                                    ),
-                                    minimumSize: const Size(
-                                      42,
-                                      MobileSizes.glassButton,
-                                    ),
-                                    maximumSize: const Size(
-                                      42,
-                                      MobileSizes.glassButton,
-                                    ),
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    padding: EdgeInsets.zero,
-                                  ),
-                                  icon: const LucideIcon('ellipsis', size: 20),
-                                  onPressed: null,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
               ),
-              body: state.desktops.isEmpty
-                  ? EmptyPanel(
-                      state.tr('连接电脑，开始编程任务。',
-                          'Connect a desktop to start coding.'),
-                      actionLabel: state.tr('配对新电脑', 'Pair a desktop'),
-                      onAction: () => openPage<void>(
-                        context, PairDevicePage(state: state)),
-                    )
-                  : () {
-                      final status = desktopId == null
-                          ? null
-                          : state.linkStatus(desktopId);
-                      final connecting = status == DesktopLinkStatus.connecting;
-                      return BrandStatusView(
-                        logoSize: 96,
-                        connecting: connecting,
-                        title: connecting
-                            ? state.tr('正在连接电脑', 'Connecting to computer')
-                            : state.tr('无法连接电脑', 'Cannot connect to computer'),
-                        subtitle: connecting
-                            ? state.tr('请稍候', 'Please wait')
-                            : null,
-                        retryLabel: state.tr('重试', 'Retry'),
-                        onRetry: desktopId == null
-                            ? null
-                            : () => state.retryConnection(desktopId),
-                      );
-                    }(),
+              body: EmptyPanel(
+                state.tr('连接电脑，开始编程任务。',
+                    'Connect a desktop to start coding.'),
+                actionLabel: state.tr('配对新电脑', 'Pair a desktop'),
+                onAction: () => openPage<void>(
+                  context, PairDevicePage(state: state)),
+              ),
             );
     if (!wide) {
       return Scaffold(
