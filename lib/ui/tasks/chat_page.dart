@@ -1515,7 +1515,10 @@ class _ChatPageState extends State<ChatPage> {
                             },
                       child: LayoutBuilder(
                         builder: (context, constraints) {
-                          if (!_hasSession && widget.projectId == null && !_online) {
+                          if (!_hasSession &&
+                              widget.projectId == null &&
+                              widget.botId == null &&
+                              !_online) {
                             final status = widget.state.linkStatus(widget.desktopId);
                             final connecting = status == DesktopLinkStatus.connecting;
                             return BrandStatusView(
