@@ -82,7 +82,7 @@ final class V2PhonePeer implements PhonePeer {
     int size,
     Stream<Uint8List> pieces, [
     Duration timeout = const Duration(seconds: 30),
-  ]) => _peer.callWithPieces(method, params, size, pieces, timeout);
+  ]) => _peer.callWithPieces(method, params, size, pieces, timeout: timeout);
 
   @override
   Future<Object?> probe(Duration timeout) => _peer.probe(timeout);

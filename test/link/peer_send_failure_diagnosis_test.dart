@@ -30,6 +30,9 @@ class _FailingStream implements LinkStream {
   }
 
   @override
+  Future<void> sendRaw(Uint8List message) => send(message);
+
+  @override
   Future<void> finish() => _inner.finish();
 
   @override

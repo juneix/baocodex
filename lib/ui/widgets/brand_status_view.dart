@@ -178,13 +178,14 @@ class _BrandStatusViewState extends State<BrandStatusView>
                         icon: const LucideIcon('refresh-cw', size: 16),
                         label: Text(widget.retryLabel!),
                       )
-                    : (widget.subtitle case final sub? when sub.isNotEmpty)
-                    ? Text(
-                        sub,
-                        textAlign: TextAlign.center,
-                        style: MobileTheme.hintStyleOf(context),
-                      )
-                    : const SizedBox.shrink(),
+                    : switch (widget.subtitle) {
+                        final sub? when sub.isNotEmpty => Text(
+                          sub,
+                          textAlign: TextAlign.center,
+                          style: MobileTheme.hintStyleOf(context),
+                        ),
+                        _ => const SizedBox.shrink(),
+                      },
               ),
             ),
           ],

@@ -214,15 +214,14 @@ class QuotaController extends ChangeNotifier {
     if (providers == null || providers.isEmpty) return const [];
     final list = [
       for (final p in providers)
-        if (p['id'] is String &&
-            (p['id'] as String).isNotEmpty &&
-            _summaryFor(state, p) case final summary?)
-          (
-            id: p['id'] as String,
-            name: providerName(p['id'] as String),
-            title: providerLabel(state, p['id'] as String),
-            summary: summary,
-          ),
+        if (p['id'] is String && (p['id'] as String).isNotEmpty)
+          if (_summaryFor(state, p) case final summary?)
+            (
+              id: p['id'] as String,
+              name: providerName(p['id'] as String),
+              title: providerLabel(state, p['id'] as String),
+              summary: summary,
+            ),
     ];
     list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return list;
@@ -333,7 +332,7 @@ class QuotaController extends ChangeNotifier {
             'minutes': w['minutes'] ?? 300,
             'leftPercent': w['leftPercent'] ?? w['left'] ?? 0,
             'resetsAt': w['resetsAt'] ?? w['resets'],
-            if (label != null) 'label': label,
+            'label': ?label,
           };
         }).toList();
         return {
